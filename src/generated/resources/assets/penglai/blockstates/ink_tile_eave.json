@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=east": {
+      "model": "penglai:block/slate/ink_tile_eave",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "penglai:block/slate/ink_tile_eave"
+    },
+    "facing=south": {
+      "model": "penglai:block/slate/ink_tile_eave",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "penglai:block/slate/ink_tile_eave",
+      "y": 270
+    }
+  }
+}

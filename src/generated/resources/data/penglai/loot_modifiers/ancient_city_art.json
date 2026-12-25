@@ -1,0 +1,15 @@
+{
+  "type": "penglai:inject_art_scroll",
+  "bonus_chance": 0.75,
+  "bonus_item": "penglai:void_shard",
+  "bonus_max": 2,
+  "bonus_min": 1,
+  "conditions": [
+    {
+      "condition": "neoforge:loot_table_id",
+      "loot_table_id": "minecraft:chests/ancient_city"
+    }
+  ],
+  "pool_tier": "hualong",
+  "scroll_chance": 0.28
+}

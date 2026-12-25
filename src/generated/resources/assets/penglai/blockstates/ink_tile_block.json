@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "penglai:block/ink_tile_block"
+    }
+  }
+}

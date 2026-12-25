@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/wall_inventory",
+  "textures": {
+    "wall": "penglai:block/tile/ancient_bluestone_bricks"
+  }
+}

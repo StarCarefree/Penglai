@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "#": {
+      "item": "penglai:sea_worn_flagstone"
+    }
+  },
+  "pattern": [
+    "# #"
+  ],
+  "result": {
+    "count": 6,
+    "id": "penglai:stone_stepping_slab"
+  }
+}

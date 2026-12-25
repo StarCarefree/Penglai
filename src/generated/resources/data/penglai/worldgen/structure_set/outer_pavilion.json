@@ -1,0 +1,16 @@
+{
+  "placement": {
+    "type": "penglai:annulus_spread",
+    "max_radius": 2650.0,
+    "min_radius": 1920.0,
+    "salt": 190202,
+    "separation": 12,
+    "spacing": 24
+  },
+  "structures": [
+    {
+      "structure": "penglai:outer_pavilion",
+      "weight": 1
+    }
+  ]
+}

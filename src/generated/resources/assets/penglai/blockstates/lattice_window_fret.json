@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=east": {
+      "model": "penglai:block/timber/lattice_window_fret",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "penglai:block/timber/lattice_window_fret"
+    },
+    "facing=south": {
+      "model": "penglai:block/timber/lattice_window_fret",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "penglai:block/timber/lattice_window_fret",
+      "y": 270
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "C": {
+      "item": "penglai:celadon_tile_block"
+    },
+    "J": {
+      "item": "penglai:white_jade_bricks"
+    }
+  },
+  "pattern": [
+    "JC",
+    "CJ"
+  ],
+  "result": {
+    "count": 4,
+    "id": "penglai:celadon_jade_stele_wall"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/outer_stairs",
+  "textures": {
+    "bottom": "penglai:block/nature/penglai_peach_planks",
+    "side": "penglai:block/nature/penglai_peach_planks",
+    "top": "penglai:block/nature/penglai_peach_planks"
+  }
+}

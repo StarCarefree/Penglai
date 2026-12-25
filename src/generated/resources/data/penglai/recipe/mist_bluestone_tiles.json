@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "B": {
+      "item": "penglai:ancient_bluestone_bricks"
+    },
+    "S": {
+      "item": "penglai:weathered_slate_bricks"
+    }
+  },
+  "pattern": [
+    "SB",
+    "BS"
+  ],
+  "result": {
+    "count": 4,
+    "id": "penglai:mist_bluestone_tiles"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "placement": {
+    "type": "penglai:fixed_chunk",
+    "chunk_x": 158,
+    "chunk_z": 0,
+    "salt": 190103
+  },
+  "structures": [
+    {
+      "structure": "penglai:jade_cloud_altar",
+      "weight": 1
+    }
+  ]
+}

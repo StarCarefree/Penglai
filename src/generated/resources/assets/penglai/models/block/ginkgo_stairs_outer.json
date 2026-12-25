@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/outer_stairs",
+  "textures": {
+    "bottom": "penglai:block/flora/ginkgo_planks",
+    "side": "penglai:block/flora/ginkgo_planks",
+    "top": "penglai:block/flora/ginkgo_planks"
+  }
+}

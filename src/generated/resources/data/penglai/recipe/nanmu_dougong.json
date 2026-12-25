@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "#": {
+      "item": "penglai:aged_nanmu_slab"
+    },
+    "S": {
+      "item": "penglai:aged_nanmu_planks"
+    }
+  },
+  "pattern": [
+    "###",
+    " S "
+  ],
+  "result": {
+    "count": 2,
+    "id": "penglai:nanmu_dougong"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "type": "penglai:landmark",
+  "biomes": "#penglai:has_structure/outer_stone_archway",
+  "kind": "outer_stone_archway",
+  "spawn_overrides": {},
+  "step": "surface_structures",
+  "terrain_adaptation": "beard_thin"
+}

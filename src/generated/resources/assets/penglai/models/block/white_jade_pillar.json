@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "penglai:block/jade/white_jade_pillar_top",
+    "side": "penglai:block/jade/white_jade_pillar_side"
+  }
+}

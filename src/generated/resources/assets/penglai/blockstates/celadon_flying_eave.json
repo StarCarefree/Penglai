@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=east": {
+      "model": "penglai:block/tile/celadon_flying_eave",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "penglai:block/tile/celadon_flying_eave"
+    },
+    "facing=south": {
+      "model": "penglai:block/tile/celadon_flying_eave",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "penglai:block/tile/celadon_flying_eave",
+      "y": 270
+    }
+  }
+}

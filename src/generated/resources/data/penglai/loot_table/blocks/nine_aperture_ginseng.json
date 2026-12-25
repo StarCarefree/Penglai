@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "bonus_rolls": 0.0,
+      "conditions": [
+        {
+          "condition": "minecraft:survives_explosion"
+        }
+      ],
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "penglai:nine_aperture_ginseng"
+        }
+      ],
+      "rolls": 1.0
+    }
+  ],
+  "random_sequence": "penglai:blocks/nine_aperture_ginseng"
+}

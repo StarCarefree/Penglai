@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "D": {
+      "item": "minecraft:diamond_sword"
+    },
+    "H": {
+      "item": "penglai:swordleaf_iron_orchid"
+    },
+    "S": {
+      "item": "penglai:spirit_stone"
+    },
+    "V": {
+      "item": "penglai:void_shard"
+    }
+  },
+  "pattern": [
+    " H ",
+    "SVS",
+    " D "
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:qingfeng_spirit_sword"
+  }
+}

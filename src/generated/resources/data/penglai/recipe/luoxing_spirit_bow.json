@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "E": {
+      "item": "penglai:luoxing_bow_embryo"
+    },
+    "G": {
+      "item": "penglai:starlight_ginkgo"
+    },
+    "S": {
+      "item": "penglai:spirit_stone"
+    },
+    "V": {
+      "item": "penglai:void_shard"
+    }
+  },
+  "pattern": [
+    "SGS",
+    "VEV",
+    "SGS"
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:luoxing_spirit_bow"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "D": {
+      "item": "minecraft:diamond_axe"
+    },
+    "H": {
+      "item": "penglai:dragon_scale_aloe"
+    },
+    "S": {
+      "item": "penglai:spirit_stone"
+    },
+    "V": {
+      "item": "penglai:void_shard"
+    }
+  },
+  "pattern": [
+    " H ",
+    "SVS",
+    " D "
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:liekong_heavy_axe"
+  }
+}

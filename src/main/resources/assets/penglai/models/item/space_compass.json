@@ -1,0 +1,140 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "penglai:item/compass/compass_idle"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "penglai:rift_mode": 0.0
+      },
+      "model": "penglai:item/space_compass_idle"
+    },
+    {
+      "predicate": {
+        "penglai:rift_mode": 1.0,
+        "penglai:angle": 0.0
+      },
+      "model": "penglai:item/space_compass_unstable_0"
+    },
+    {
+      "predicate": {
+        "penglai:rift_mode": 1.0,
+        "penglai:angle": 0.0625
+      },
+      "model": "penglai:item/space_compass_unstable_1"
+    },
+    {
+      "predicate": {
+        "penglai:rift_mode": 1.0,
+        "penglai:angle": 0.1875
+      },
+      "model": "penglai:item/space_compass_unstable_2"
+    },
+    {
+      "predicate": {
+        "penglai:rift_mode": 1.0,
+        "penglai:angle": 0.3125
+      },
+      "model": "penglai:item/space_compass_unstable_3"
+    },
+    {
+      "predicate": {
+        "penglai:rift_mode": 1.0,
+        "penglai:angle": 0.4375
+      },
+      "model": "penglai:item/space_compass_unstable_4"
+    },
+    {
+      "predicate": {
+        "penglai:rift_mode": 1.0,
+        "penglai:angle": 0.5625
+      },
+      "model": "penglai:item/space_compass_unstable_5"
+    },
+    {
+      "predicate": {
+        "penglai:rift_mode": 1.0,
+        "penglai:angle": 0.6875
+      },
+      "model": "penglai:item/space_compass_unstable_6"
+    },
+    {
+      "predicate": {
+        "penglai:rift_mode": 1.0,
+        "penglai:angle": 0.8125
+      },
+      "model": "penglai:item/space_compass_unstable_7"
+    },
+    {
+      "predicate": {
+        "penglai:rift_mode": 1.0,
+        "penglai:angle": 0.9375
+      },
+      "model": "penglai:item/space_compass_unstable_0"
+    },
+    {
+      "predicate": {
+        "penglai:rift_mode": 2.0,
+        "penglai:angle": 0.0
+      },
+      "model": "penglai:item/space_compass_stable_0"
+    },
+    {
+      "predicate": {
+        "penglai:rift_mode": 2.0,
+        "penglai:angle": 0.0625
+      },
+      "model": "penglai:item/space_compass_stable_1"
+    },
+    {
+      "predicate": {
+        "penglai:rift_mode": 2.0,
+        "penglai:angle": 0.1875
+      },
+      "model": "penglai:item/space_compass_stable_2"
+    },
+    {
+      "predicate": {
+        "penglai:rift_mode": 2.0,
+        "penglai:angle": 0.3125
+      },
+      "model": "penglai:item/space_compass_stable_3"
+    },
+    {
+      "predicate": {
+        "penglai:rift_mode": 2.0,
+        "penglai:angle": 0.4375
+      },
+      "model": "penglai:item/space_compass_stable_4"
+    },
+    {
+      "predicate": {
+        "penglai:rift_mode": 2.0,
+        "penglai:angle": 0.5625
+      },
+      "model": "penglai:item/space_compass_stable_5"
+    },
+    {
+      "predicate": {
+        "penglai:rift_mode": 2.0,
+        "penglai:angle": 0.6875
+      },
+      "model": "penglai:item/space_compass_stable_6"
+    },
+    {
+      "predicate": {
+        "penglai:rift_mode": 2.0,
+        "penglai:angle": 0.8125
+      },
+      "model": "penglai:item/space_compass_stable_7"
+    },
+    {
+      "predicate": {
+        "penglai:rift_mode": 2.0,
+        "penglai:angle": 0.9375
+      },
+      "model": "penglai:item/space_compass_stable_0"
+    }
+  ]
+}

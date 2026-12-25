@@ -1,0 +1,8 @@
+{
+  "type": "penglai:landmark",
+  "biomes": "#penglai:has_structure/inner_cloud_courtyard",
+  "kind": "inner_cloud_courtyard",
+  "spawn_overrides": {},
+  "step": "surface_structures",
+  "terrain_adaptation": "beard_thin"
+}

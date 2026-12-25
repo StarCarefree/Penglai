@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_spirit_orchid": {
+      "conditions": {
+        "items": [
+          {
+            "items": "penglai:spirit_orchid"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "penglai:light_blue_dye_from_spirit_orchid"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_spirit_orchid"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "penglai:light_blue_dye_from_spirit_orchid"
+    ]
+  }
+}

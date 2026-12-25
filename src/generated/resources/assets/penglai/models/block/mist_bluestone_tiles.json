@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "penglai:block/slate/mist_bluestone_tiles"
+  }
+}

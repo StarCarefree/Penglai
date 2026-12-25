@@ -1,0 +1,16 @@
+{
+  "placement": {
+    "type": "penglai:annulus_spread",
+    "max_radius": 1650.0,
+    "min_radius": 700.0,
+    "salt": 190205,
+    "separation": 13,
+    "spacing": 26
+  },
+  "structures": [
+    {
+      "structure": "penglai:inheritance_stele_ruin",
+      "weight": 1
+    }
+  ]
+}

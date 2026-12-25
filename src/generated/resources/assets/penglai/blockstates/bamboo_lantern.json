@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "hanging=false": {
+      "model": "penglai:block/rustic/bamboo_lantern"
+    },
+    "hanging=true": {
+      "model": "penglai:block/rustic/bamboo_lantern_hanging"
+    }
+  }
+}

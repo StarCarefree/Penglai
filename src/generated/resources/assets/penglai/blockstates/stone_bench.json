@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=east": {
+      "model": "penglai:block/prop/stone_bench",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "penglai:block/prop/stone_bench"
+    },
+    "facing=south": {
+      "model": "penglai:block/prop/stone_bench",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "penglai:block/prop/stone_bench",
+      "y": 270
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "type": "penglai:landmark",
+  "biomes": "#penglai:has_structure/jade_cloud_altar",
+  "kind": "jade_cloud_altar",
+  "spawn_overrides": {},
+  "step": "surface_structures",
+  "terrain_adaptation": "beard_thin"
+}

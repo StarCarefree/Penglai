@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=east": {
+      "model": "penglai:block/prop/jade_screen_panel",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "penglai:block/prop/jade_screen_panel"
+    },
+    "facing=south": {
+      "model": "penglai:block/prop/jade_screen_panel",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "penglai:block/prop/jade_screen_panel",
+      "y": 270
+    }
+  }
+}

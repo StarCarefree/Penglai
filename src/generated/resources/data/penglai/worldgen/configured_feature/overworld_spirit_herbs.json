@@ -1,0 +1,107 @@
+{
+  "type": "minecraft:flower",
+  "config": {
+    "feature": {
+      "feature": {
+        "type": "minecraft:simple_block",
+        "config": {
+          "to_place": {
+            "type": "minecraft:weighted_state_provider",
+            "entries": [
+              {
+                "data": {
+                  "Name": "penglai:crimson_flame_berry"
+                },
+                "weight": 3
+              },
+              {
+                "data": {
+                  "Name": "penglai:frost_jade_lotus"
+                },
+                "weight": 3
+              },
+              {
+                "data": {
+                  "Name": "penglai:thunder_purple_bamboo"
+                },
+                "weight": 3
+              },
+              {
+                "data": {
+                  "Name": "penglai:spirit_devour_vine"
+                },
+                "weight": 3
+              },
+              {
+                "data": {
+                  "Name": "penglai:swordleaf_iron_orchid"
+                },
+                "weight": 3
+              },
+              {
+                "data": {
+                  "Name": "penglai:emerald_lingzhi"
+                },
+                "weight": 3
+              },
+              {
+                "data": {
+                  "Name": "penglai:nine_aperture_ginseng"
+                },
+                "weight": 2
+              },
+              {
+                "data": {
+                  "Name": "penglai:starlight_ginkgo"
+                },
+                "weight": 2
+              },
+              {
+                "data": {
+                  "Name": "penglai:phoenix_feather_grass"
+                },
+                "weight": 2
+              },
+              {
+                "data": {
+                  "Name": "penglai:lunar_mirror_lotus"
+                },
+                "weight": 2
+              },
+              {
+                "data": {
+                  "Name": "penglai:dragon_scale_aloe"
+                },
+                "weight": 2
+              },
+              {
+                "data": {
+                  "Name": "penglai:nether_lantern_fruit"
+                },
+                "weight": 2
+              },
+              {
+                "data": {
+                  "Name": "penglai:azure_wind_orchid"
+                },
+                "weight": 3
+              }
+            ]
+          }
+        }
+      },
+      "placement": [
+        {
+          "type": "minecraft:block_predicate_filter",
+          "predicate": {
+            "type": "minecraft:matching_blocks",
+            "blocks": "minecraft:air"
+          }
+        }
+      ]
+    },
+    "tries": 2,
+    "xz_spread": 2,
+    "y_spread": 2
+  }
+}

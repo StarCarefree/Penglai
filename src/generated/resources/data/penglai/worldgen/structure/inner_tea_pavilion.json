@@ -1,0 +1,8 @@
+{
+  "type": "penglai:landmark",
+  "biomes": "#penglai:has_structure/inner_tea_pavilion",
+  "kind": "inner_tea_pavilion",
+  "spawn_overrides": {},
+  "step": "surface_structures",
+  "terrain_adaptation": "beard_thin"
+}

@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:blasting",
+  "category": "misc",
+  "cookingtime": 100,
+  "experience": 1.2,
+  "ingredient": {
+    "item": "penglai:jade_spirit_stone_ore"
+  },
+  "result": {
+    "count": 1,
+    "id": "penglai:spirit_stone"
+  }
+}

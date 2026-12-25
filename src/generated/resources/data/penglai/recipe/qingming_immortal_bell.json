@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "E": {
+      "item": "penglai:qingming_bell_embryo"
+    },
+    "P": {
+      "item": "penglai:saint_essence_puti"
+    },
+    "Q": {
+      "item": "penglai:saint_essence_qilin"
+    },
+    "S": {
+      "item": "penglai:spirit_stone"
+    },
+    "Y": {
+      "item": "penglai:saint_essence_yutu"
+    }
+  },
+  "pattern": [
+    " Q ",
+    "PEP",
+    "SYS"
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:qingming_immortal_bell"
+  }
+}

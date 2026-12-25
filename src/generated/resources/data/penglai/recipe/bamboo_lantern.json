@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "#": {
+      "item": "penglai:seasoned_bamboo_planks"
+    },
+    "S": {
+      "item": "minecraft:stick"
+    },
+    "T": {
+      "item": "minecraft:torch"
+    }
+  },
+  "pattern": [
+    " S ",
+    "STS",
+    " # "
+  ],
+  "result": {
+    "count": 2,
+    "id": "penglai:bamboo_lantern"
+  }
+}

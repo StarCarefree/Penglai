@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_mossy_cliff_stone": {
+      "conditions": {
+        "items": [
+          {
+            "items": "penglai:mossy_cliff_stone"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "penglai:weathered_slate_bricks"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_mossy_cliff_stone"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "penglai:weathered_slate_bricks"
+    ]
+  }
+}

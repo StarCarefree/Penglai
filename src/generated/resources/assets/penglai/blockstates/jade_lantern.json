@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "hanging=false": {
+      "model": "penglai:block/jade/jade_lantern"
+    },
+    "hanging=true": {
+      "model": "penglai:block/jade/jade_lantern_hanging"
+    }
+  }
+}

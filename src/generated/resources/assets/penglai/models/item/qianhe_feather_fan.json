@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "penglai:item/equipment/qianhe_feather_fan"
+  }
+}

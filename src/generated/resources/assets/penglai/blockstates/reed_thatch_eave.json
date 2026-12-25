@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=east": {
+      "model": "penglai:block/rustic/reed_thatch_eave",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "penglai:block/rustic/reed_thatch_eave"
+    },
+    "facing=south": {
+      "model": "penglai:block/rustic/reed_thatch_eave",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "penglai:block/rustic/reed_thatch_eave",
+      "y": 270
+    }
+  }
+}

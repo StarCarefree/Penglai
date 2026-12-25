@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "penglai:celadon_tile_block"
+  },
+  "result": {
+    "count": 2,
+    "id": "penglai:celadon_tile_slab"
+  }
+}

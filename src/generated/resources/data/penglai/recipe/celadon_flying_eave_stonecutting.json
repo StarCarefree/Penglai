@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "penglai:celadon_tile_block"
+  },
+  "result": {
+    "count": 1,
+    "id": "penglai:celadon_flying_eave"
+  }
+}

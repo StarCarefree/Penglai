@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "penglai:block/penglai_peach_slab"
+    },
+    "type=double": {
+      "model": "penglai:block/penglai_peach_planks"
+    },
+    "type=top": {
+      "model": "penglai:block/penglai_peach_slab_top"
+    }
+  }
+}

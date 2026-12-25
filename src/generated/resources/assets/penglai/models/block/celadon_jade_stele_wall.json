@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "penglai:block/jade/celadon_jade_stele_wall"
+  }
+}

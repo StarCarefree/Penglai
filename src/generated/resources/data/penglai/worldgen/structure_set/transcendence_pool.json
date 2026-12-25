@@ -1,0 +1,14 @@
+{
+  "placement": {
+    "type": "penglai:fixed_chunk",
+    "chunk_x": -12,
+    "chunk_z": 0,
+    "salt": 190102
+  },
+  "structures": [
+    {
+      "structure": "penglai:transcendence_pool",
+      "weight": 1
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/stairs",
+  "textures": {
+    "bottom": "penglai:block/nature/azure_pine_planks",
+    "side": "penglai:block/nature/azure_pine_planks",
+    "top": "penglai:block/nature/azure_pine_planks"
+  }
+}

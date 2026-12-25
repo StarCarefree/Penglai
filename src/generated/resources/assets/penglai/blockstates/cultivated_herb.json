@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "age=0": {
+      "model": "penglai:block/cultivated_herb"
+    },
+    "age=1": {
+      "model": "penglai:block/cultivated_herb"
+    },
+    "age=2": {
+      "model": "penglai:block/cultivated_herb"
+    },
+    "age=3": {
+      "model": "penglai:block/cultivated_herb"
+    }
+  }
+}

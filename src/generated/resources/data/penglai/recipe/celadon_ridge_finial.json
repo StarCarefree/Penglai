@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "S": {
+      "item": "penglai:celadon_tile_slab"
+    },
+    "T": {
+      "item": "penglai:celadon_tile_block"
+    }
+  },
+  "pattern": [
+    "S",
+    "T"
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:celadon_ridge_finial"
+  }
+}

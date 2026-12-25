@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=east": {
+      "model": "penglai:block/prop/scholar_low_table",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "penglai:block/prop/scholar_low_table"
+    },
+    "facing=south": {
+      "model": "penglai:block/prop/scholar_low_table",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "penglai:block/prop/scholar_low_table",
+      "y": 270
+    }
+  }
+}

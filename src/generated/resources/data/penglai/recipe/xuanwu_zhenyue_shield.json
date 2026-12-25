@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "E": {
+      "item": "penglai:xuanwu_shield_embryo"
+    },
+    "H": {
+      "item": "penglai:incomplete_xuanwu_herb"
+    },
+    "J": {
+      "item": "penglai:immortal_jade_rock"
+    },
+    "S": {
+      "item": "penglai:spirit_stone"
+    }
+  },
+  "pattern": [
+    "SJS",
+    "JEJ",
+    "SHS"
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:xuanwu_zhenyue_shield"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "placement": {
+    "type": "penglai:annulus_spread",
+    "max_radius": 1620.0,
+    "min_radius": 740.0,
+    "salt": 190206,
+    "separation": 17,
+    "spacing": 34
+  },
+  "structures": [
+    {
+      "structure": "penglai:star_observatory_ruin",
+      "weight": 1
+    }
+  ]
+}

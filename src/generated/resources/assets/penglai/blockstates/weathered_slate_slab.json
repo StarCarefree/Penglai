@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "penglai:block/weathered_slate_slab"
+    },
+    "type=double": {
+      "model": "penglai:block/weathered_slate_bricks"
+    },
+    "type=top": {
+      "model": "penglai:block/weathered_slate_slab_top"
+    }
+  }
+}

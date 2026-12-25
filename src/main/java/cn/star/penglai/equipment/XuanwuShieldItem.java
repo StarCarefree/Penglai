@@ -1,0 +1,123 @@
+package cn.star.penglai.equipment;
+
+import cn.star.penglai.Penglai;
+import cn.star.penglai.block.nature.PenglaiNatureBlocks;
+import cn.star.penglai.item.spirit.PenglaiSpiritItems;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.EquipmentSlotGroup;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ShieldItem;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.level.Level;
+import software.bernie.geckolib.animatable.GeoItem;
+import software.bernie.geckolib.animatable.SingletonGeoAnimatable;
+import software.bernie.geckolib.animatable.client.GeoRenderProvider;
+import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.animation.AnimatableManager;
+import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.util.GeckoLibUtil;
+
+import java.util.List;
+import java.util.function.Consumer;
+
+public class XuanwuShieldItem extends ShieldItem implements GeoItem {
+    private final String geoModelId;
+    private final RawAnimation idleAnim;
+    private final RawAnimation useAnim;
+    private final AnimatableInstanceCache animCache;
+
+    public XuanwuShieldItem(Properties properties) {
+        this(properties, "xuanwu_zhenyue_shield");
+    }
+
+    public XuanwuShieldItem(Properties properties, String geoModelId) {
+        super(properties.attributes(ItemAttributeModifiers.builder()
+                .add(
+                        Attributes.ARMOR,
+                        new AttributeModifier(Penglai.id("xuanwu_shield_armor"), 2.0, AttributeModifier.Operation.ADD_VALUE),
+                        EquipmentSlotGroup.OFFHAND
+                )
+                .add(
+                        Attributes.ARMOR_TOUGHNESS,
+                        new AttributeModifier(Penglai.id("xuanwu_shield_toughness"), 2.0, AttributeModifier.Operation.ADD_VALUE),
+                        EquipmentSlotGroup.OFFHAND
+                )
+                .build()));
+        this.geoModelId = geoModelId;
+        if (geoModelId != null) {
+            this.idleAnim = RawAnimation.begin().thenLoop("animation." + geoModelId + ".idle");
+            this.useAnim = RawAnimation.begin().thenPlay("animation." + geoModelId + ".use");
+            this.animCache = GeckoLibUtil.createInstanceCache(this);
+            SingletonGeoAnimatable.registerSyncedAnimatable(this);
+        } else {
+            this.idleAnim = null;
+            this.useAnim = null;
+            this.animCache = null;
+        }
+    }
+
+    @Override
+    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (player.isShiftKeyDown() && WeaponArtBridge.hasWeaponArt(stack)) {
+            if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
+                if (WeaponArtBridge.tryTriggerWeaponArt(serverPlayer, stack)) {
+                    if (geoModelId != null && level instanceof ServerLevel serverLevel) {
+                        triggerAnim(player, GeoItem.getOrAssignId(stack, serverLevel), "item_main", "use");
+                    }
+                    return InteractionResultHolder.success(stack);
+                }
+            }
+            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
+        }
+        if (!level.isClientSide()) {
+            EquipmentCombatEvents.markShieldParryStart(player);
+            if (geoModelId != null && level instanceof ServerLevel serverLevel) {
+                triggerAnim(player, GeoItem.getOrAssignId(stack, serverLevel), "item_main", "use");
+            }
+        }
+        return super.use(level, player, hand);
+    }
+
+    @Override
+    public void createGeoRenderer(Consumer<GeoRenderProvider> consumer) {
+        EquipmentClientRenderBridge.accept(consumer, geoModelId);
+    }
+
+    @Override
+    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        if (geoModelId == null) {
+            return;
+        }
+        controllers.add(new AnimationController<>(this, "item_main", 0, state -> state.setAndContinue(idleAnim))
+                .triggerableAnim("use", useAnim));
+    }
+
+    @Override
+    public AnimatableInstanceCache getAnimatableInstanceCache() {
+        return animCache;
+    }
+
+    @Override
+    public boolean isValidRepairItem(ItemStack toRepair, ItemStack repair) {
+        return repair.is(PenglaiSpiritItems.SPIRIT_STONE.get())
+                || repair.is(PenglaiNatureBlocks.IMMORTAL_JADE_ROCK.get().asItem())
+                || super.isValidRepairItem(toRepair, repair);
+    }
+
+    @Override
+    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+        tooltip.add(Component.translatable("tooltip.penglai.xuanwu_zhenyue_shield").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable("tooltip.penglai.xuanwu_zhenyue_shield.parry").withStyle(ChatFormatting.AQUA));
+    }
+}

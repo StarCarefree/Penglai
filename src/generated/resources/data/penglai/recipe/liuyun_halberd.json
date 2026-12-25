@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "H": {
+      "item": "penglai:azure_wind_orchid"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "S": {
+      "item": "penglai:spirit_stone"
+    },
+    "T": {
+      "item": "minecraft:stick"
+    }
+  },
+  "pattern": [
+    "IHI",
+    "STS",
+    " T "
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:liuyun_halberd"
+  }
+}

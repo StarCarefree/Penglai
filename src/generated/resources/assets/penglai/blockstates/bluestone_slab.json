@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "penglai:block/bluestone_slab"
+    },
+    "type=double": {
+      "model": "penglai:block/ancient_bluestone_bricks"
+    },
+    "type=top": {
+      "model": "penglai:block/bluestone_slab_top"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "C": {
+      "item": "penglai:shenliu_core"
+    },
+    "H": {
+      "item": "penglai:incomplete_shenliu_herb"
+    },
+    "S": {
+      "item": "penglai:spirit_stone"
+    },
+    "V": {
+      "item": "penglai:void_shard"
+    }
+  },
+  "pattern": [
+    "VHV",
+    "SCS",
+    "SSS"
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:shenliu_branch_staff"
+  }
+}

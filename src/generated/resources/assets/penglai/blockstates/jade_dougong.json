@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=east": {
+      "model": "penglai:block/timber/jade_dougong",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "penglai:block/timber/jade_dougong"
+    },
+    "facing=south": {
+      "model": "penglai:block/timber/jade_dougong",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "penglai:block/timber/jade_dougong",
+      "y": 270
+    }
+  }
+}

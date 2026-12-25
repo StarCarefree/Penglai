@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "penglai:lime_plaster_wall"
+  },
+  "result": {
+    "count": 1,
+    "id": "penglai:lime_plaster_trim"
+  }
+}

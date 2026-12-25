@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_embryo": {
+      "conditions": {
+        "items": [
+          {
+            "items": "penglai:qinglian_vase_embryo"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "penglai:qinglian_pure_vase"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_embryo"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "penglai:qinglian_pure_vase"
+    ]
+  }
+}

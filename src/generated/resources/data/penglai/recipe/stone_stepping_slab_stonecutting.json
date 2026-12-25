@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "penglai:sea_worn_flagstone"
+  },
+  "result": {
+    "count": 2,
+    "id": "penglai:stone_stepping_slab"
+  }
+}

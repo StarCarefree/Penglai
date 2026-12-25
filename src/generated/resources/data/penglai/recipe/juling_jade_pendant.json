@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "D": {
+      "item": "penglai:dew_condense_grass"
+    },
+    "J": {
+      "item": "penglai:white_jade_block"
+    },
+    "M": {
+      "item": "penglai:moonlight_orchid"
+    },
+    "S": {
+      "item": "penglai:spirit_stone"
+    }
+  },
+  "pattern": [
+    "MJM",
+    "SJS",
+    "DSD"
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:juling_jade_pendant"
+  }
+}

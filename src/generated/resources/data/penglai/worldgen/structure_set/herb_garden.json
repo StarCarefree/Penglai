@@ -1,0 +1,16 @@
+{
+  "placement": {
+    "type": "penglai:annulus_spread",
+    "max_radius": 1280.0,
+    "min_radius": 780.0,
+    "salt": 190201,
+    "separation": 63,
+    "spacing": 72
+  },
+  "structures": [
+    {
+      "structure": "penglai:herb_garden",
+      "weight": 1
+    }
+  ]
+}

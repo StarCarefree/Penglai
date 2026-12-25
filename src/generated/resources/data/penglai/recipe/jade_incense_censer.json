@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "J": {
+      "item": "penglai:white_jade_block"
+    },
+    "S": {
+      "item": "penglai:spirit_stone"
+    }
+  },
+  "pattern": [
+    " J ",
+    "JSJ",
+    " J "
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:jade_incense_censer"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "type": "penglai:inject_art_scroll",
+  "bonus_chance": 0.0,
+  "bonus_item": "penglai:spirit_stone",
+  "bonus_max": 1,
+  "bonus_min": 1,
+  "conditions": [
+    {
+      "condition": "neoforge:loot_table_id",
+      "loot_table_id": "penglai:chests/star_observatory_ruin"
+    }
+  ],
+  "pool_tier": "hualong",
+  "scroll_chance": 0.25
+}

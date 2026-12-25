@@ -1,0 +1,15 @@
+{
+  "type": "penglai:inject_art_scroll",
+  "bonus_chance": 0.7,
+  "bonus_item": "penglai:spirit_stone",
+  "bonus_max": 3,
+  "bonus_min": 1,
+  "conditions": [
+    {
+      "condition": "neoforge:loot_table_id",
+      "loot_table_id": "minecraft:chests/shipwreck_treasure"
+    }
+  ],
+  "pool_tier": "daogong",
+  "scroll_chance": 0.16
+}

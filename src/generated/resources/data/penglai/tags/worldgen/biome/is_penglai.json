@@ -1,0 +1,8 @@
+{
+  "values": [
+    "penglai:mist_shallows",
+    "#penglai:is_outer_ring",
+    "#penglai:is_inner_ring",
+    "#penglai:is_core_isle"
+  ]
+}

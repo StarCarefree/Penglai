@@ -1,0 +1,8 @@
+{
+  "type": "penglai:landmark",
+  "biomes": "#penglai:has_structure/abandoned_alchemy_hall",
+  "kind": "abandoned_alchemy_hall",
+  "spawn_overrides": {},
+  "step": "surface_structures",
+  "terrain_adaptation": "beard_thin"
+}

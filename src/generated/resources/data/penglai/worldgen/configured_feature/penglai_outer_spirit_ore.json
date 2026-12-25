@@ -1,0 +1,36 @@
+{
+  "type": "minecraft:ore",
+  "config": {
+    "discard_chance_on_air_exposure": 0.1,
+    "size": 7,
+    "targets": [
+      {
+        "state": {
+          "Name": "penglai:penglai_spirit_stone_ore"
+        },
+        "target": {
+          "predicate_type": "minecraft:tag_match",
+          "tag": "minecraft:stone_ore_replaceables"
+        }
+      },
+      {
+        "state": {
+          "Name": "penglai:jade_spirit_stone_ore"
+        },
+        "target": {
+          "block": "penglai:immortal_jade_rock",
+          "predicate_type": "minecraft:block_match"
+        }
+      },
+      {
+        "state": {
+          "Name": "penglai:jade_spirit_stone_ore"
+        },
+        "target": {
+          "block": "penglai:mossy_cliff_stone",
+          "predicate_type": "minecraft:block_match"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "penglai:weathered_slate_bricks"
+  },
+  "result": {
+    "count": 1,
+    "id": "penglai:chiseled_slate_stone"
+  }
+}

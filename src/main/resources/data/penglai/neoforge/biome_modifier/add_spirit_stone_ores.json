@@ -1,0 +1,9 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#minecraft:is_overworld",
+  "features": [
+    "penglai:spirit_stone_ore_deep",
+    "penglai:spirit_stone_ore_band"
+  ],
+  "step": "underground_ores"
+}

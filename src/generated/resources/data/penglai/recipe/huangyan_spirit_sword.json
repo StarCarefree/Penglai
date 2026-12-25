@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "E": {
+      "item": "penglai:huangyan_sword_embryo"
+    },
+    "H": {
+      "item": "penglai:incomplete_shenhuang_herb"
+    },
+    "P": {
+      "item": "penglai:phoenix_feather_grass"
+    },
+    "S": {
+      "item": "penglai:spirit_stone"
+    }
+  },
+  "pattern": [
+    "SHS",
+    "SES",
+    " P "
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:huangyan_spirit_sword"
+  }
+}

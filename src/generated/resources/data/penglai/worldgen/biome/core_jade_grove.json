@@ -1,0 +1,47 @@
+{
+  "carvers": {},
+  "downfall": 0.82,
+  "effects": {
+    "fog_color": 15004142,
+    "foliage_color": 5812352,
+    "grass_color": 7062674,
+    "sky_color": 10475748,
+    "water_color": 5159093,
+    "water_fog_color": 3046528
+  },
+  "features": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      "penglai:penglai_core_spirit_ore"
+    ],
+    [],
+    [],
+    [
+      "penglai:core_ginkgo",
+      "penglai:core_cherry",
+      "penglai:core_spruce",
+      "penglai:core_lily_flowers"
+    ],
+    [
+      "penglai:return_space_rift"
+    ]
+  ],
+  "has_precipitation": true,
+  "spawn_costs": {},
+  "spawners": {
+    "ambient": [],
+    "axolotls": [],
+    "creature": [],
+    "misc": [],
+    "monster": [],
+    "underground_water_creature": [],
+    "water_ambient": [],
+    "water_creature": []
+  },
+  "temperature": 0.7
+}

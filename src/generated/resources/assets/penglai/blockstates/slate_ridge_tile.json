@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=east": {
+      "model": "penglai:block/slate/slate_ridge_tile",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "penglai:block/slate/slate_ridge_tile"
+    },
+    "facing=south": {
+      "model": "penglai:block/slate/slate_ridge_tile",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "penglai:block/slate/slate_ridge_tile",
+      "y": 270
+    }
+  }
+}

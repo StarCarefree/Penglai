@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "penglai:block/ink_tile_slab"
+    },
+    "type=double": {
+      "model": "penglai:block/ink_tile_block"
+    },
+    "type=top": {
+      "model": "penglai:block/ink_tile_slab_top"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "#": {
+      "item": "penglai:white_jade_block"
+    },
+    "P": {
+      "item": "penglai:white_jade_pillar"
+    }
+  },
+  "pattern": [
+    "P P",
+    "###"
+  ],
+  "result": {
+    "count": 4,
+    "id": "penglai:white_jade_balustrade"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=east": {
+      "model": "penglai:block/slate/ink_ridge_finial",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "penglai:block/slate/ink_ridge_finial"
+    },
+    "facing=south": {
+      "model": "penglai:block/slate/ink_ridge_finial",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "penglai:block/slate/ink_ridge_finial",
+      "y": 270
+    }
+  }
+}

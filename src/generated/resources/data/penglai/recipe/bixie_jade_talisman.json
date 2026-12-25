@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "E": {
+      "item": "penglai:emerald_lingzhi"
+    },
+    "J": {
+      "item": "penglai:chiseled_white_jade"
+    },
+    "N": {
+      "item": "penglai:nether_lantern_fruit"
+    },
+    "S": {
+      "item": "penglai:spirit_stone"
+    }
+  },
+  "pattern": [
+    "EJE",
+    "SNS",
+    " J "
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:bixie_jade_talisman"
+  }
+}

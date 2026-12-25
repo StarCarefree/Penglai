@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "penglai:mossy_cliff_stone"
+  },
+  "result": {
+    "count": 1,
+    "id": "penglai:weathered_slate_bricks"
+  }
+}

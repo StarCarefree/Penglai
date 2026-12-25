@@ -1,0 +1,19 @@
+{
+  "entries": [
+    "penglai:overworld_shipwreck_treasure",
+    "penglai:overworld_desert_pyramid",
+    "penglai:overworld_jungle_temple",
+    "penglai:overworld_simple_dungeon",
+    "penglai:end_city_treasure_art",
+    "penglai:ancient_city_art",
+    "penglai:penglai_outer_pavilion_art",
+    "penglai:penglai_outer_hermit_cottage_art",
+    "penglai:penglai_outer_bamboo_pier_art",
+    "penglai:penglai_abandoned_alchemy_hall_art",
+    "penglai:penglai_ruined_scripture_pavilion_art",
+    "penglai:penglai_star_observatory_ruin_art",
+    "penglai:penglai_inner_cloud_courtyard_art",
+    "penglai:penglai_inner_tea_pavilion_art"
+  ],
+  "replace": false
+}

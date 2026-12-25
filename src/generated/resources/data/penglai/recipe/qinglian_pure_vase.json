@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "E": {
+      "item": "penglai:qinglian_vase_embryo"
+    },
+    "F": {
+      "item": "penglai:frost_jade_lotus"
+    },
+    "H": {
+      "item": "penglai:incomplete_qinglian_herb"
+    },
+    "S": {
+      "item": "penglai:spirit_stone"
+    }
+  },
+  "pattern": [
+    "SFS",
+    "FEF",
+    "SHS"
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:qinglian_pure_vase"
+  }
+}

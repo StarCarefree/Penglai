@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "#": {
+      "item": "penglai:weathered_slate_bricks"
+    },
+    "S": {
+      "item": "penglai:weathered_slate_slab"
+    },
+    "T": {
+      "item": "minecraft:torch"
+    }
+  },
+  "pattern": [
+    " S ",
+    " T ",
+    " # "
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:stone_courtyard_lantern"
+  }
+}

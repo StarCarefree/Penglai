@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_embryo": {
+      "conditions": {
+        "items": [
+          {
+            "items": "penglai:luoxing_bow_embryo"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "penglai:luoxing_spirit_bow"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_embryo"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "penglai:luoxing_spirit_bow"
+    ]
+  }
+}

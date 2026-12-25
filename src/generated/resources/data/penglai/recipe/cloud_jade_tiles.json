@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "C": {
+      "item": "penglai:mist_bluestone_tiles"
+    },
+    "J": {
+      "item": "penglai:white_jade_block"
+    }
+  },
+  "pattern": [
+    "JC",
+    "CJ"
+  ],
+  "result": {
+    "count": 4,
+    "id": "penglai:cloud_jade_tiles"
+  }
+}

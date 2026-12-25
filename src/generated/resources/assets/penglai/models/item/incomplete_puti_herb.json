@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "penglai:item/incomplete_herb/incomplete_puti_herb"
+  }
+}

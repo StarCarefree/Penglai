@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "penglai:block/aged_nanmu_slab"
+    },
+    "type=double": {
+      "model": "penglai:block/aged_nanmu_planks"
+    },
+    "type=top": {
+      "model": "penglai:block/aged_nanmu_slab_top"
+    }
+  }
+}

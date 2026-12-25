@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "penglai:block/white_jade_slab"
+    },
+    "type=double": {
+      "model": "penglai:block/white_jade_block"
+    },
+    "type=top": {
+      "model": "penglai:block/white_jade_slab_top"
+    }
+  }
+}

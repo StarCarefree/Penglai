@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "penglai:spirit_moss_soil"
+    },
+    {
+      "item": "penglai:spirit_stone"
+    }
+  ],
+  "result": {
+    "count": 2,
+    "id": "penglai:spirit_farmland"
+  }
+}

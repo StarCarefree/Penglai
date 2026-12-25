@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "penglai:block/rustic/seasoned_bamboo_planks"
+  }
+}

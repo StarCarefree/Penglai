@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "#": {
+      "item": "penglai:weathered_slate_bricks"
+    },
+    "S": {
+      "item": "penglai:weathered_slate_slab"
+    }
+  },
+  "pattern": [
+    "SSS",
+    "# #"
+  ],
+  "result": {
+    "count": 2,
+    "id": "penglai:stone_bench"
+  }
+}

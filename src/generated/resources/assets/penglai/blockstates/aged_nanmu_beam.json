@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=x": {
+      "model": "penglai:block/aged_nanmu_beam_horizontal",
+      "x": 90,
+      "y": 90
+    },
+    "axis=y": {
+      "model": "penglai:block/aged_nanmu_beam"
+    },
+    "axis=z": {
+      "model": "penglai:block/aged_nanmu_beam_horizontal",
+      "x": 90
+    }
+  }
+}

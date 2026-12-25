@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "D": {
+      "item": "penglai:dew_condense_grass"
+    },
+    "G": {
+      "item": "minecraft:gold_ingot"
+    },
+    "S": {
+      "item": "penglai:spirit_stone"
+    },
+    "V": {
+      "item": "penglai:void_shard"
+    }
+  },
+  "pattern": [
+    "SVS",
+    "DGD",
+    "SVS"
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:saint_summon_incense"
+  }
+}

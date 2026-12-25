@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/template_farmland",
+  "textures": {
+    "dirt": "penglai:block/system/spirit_farmland_side",
+    "top": "penglai:block/system/spirit_farmland_top"
+  }
+}

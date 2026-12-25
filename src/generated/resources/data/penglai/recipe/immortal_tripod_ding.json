@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "J": {
+      "item": "penglai:celadon_tile_block"
+    },
+    "S": {
+      "item": "penglai:spirit_stone"
+    }
+  },
+  "pattern": [
+    "J J",
+    "JSJ",
+    "J J"
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:immortal_tripod_ding"
+  }
+}

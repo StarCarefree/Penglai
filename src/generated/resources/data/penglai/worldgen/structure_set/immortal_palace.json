@@ -1,0 +1,14 @@
+{
+  "placement": {
+    "type": "penglai:fixed_chunk",
+    "chunk_x": 12,
+    "chunk_z": 0,
+    "salt": 190101
+  },
+  "structures": [
+    {
+      "structure": "penglai:immortal_palace",
+      "weight": 1
+    }
+  ]
+}

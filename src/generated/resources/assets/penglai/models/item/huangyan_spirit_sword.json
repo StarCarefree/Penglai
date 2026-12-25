@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "penglai:item/equipment/huangyan_spirit_sword"
+  }
+}

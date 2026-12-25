@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "C": {
+      "item": "penglai:zhenlong_core"
+    },
+    "N": {
+      "item": "minecraft:netherite_ingot"
+    },
+    "S": {
+      "item": "penglai:spirit_stone"
+    },
+    "V": {
+      "item": "penglai:void_shard"
+    }
+  },
+  "pattern": [
+    "VSV",
+    "SCS",
+    "NSN"
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:zhenlong_yuangu_sword"
+  }
+}

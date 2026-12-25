@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "penglai:white_jade_block"
+  },
+  "result": {
+    "count": 1,
+    "id": "penglai:white_jade_bricks"
+  }
+}

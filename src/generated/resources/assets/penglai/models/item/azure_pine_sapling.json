@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "penglai:block/nature/azure_pine_sapling"
+  }
+}

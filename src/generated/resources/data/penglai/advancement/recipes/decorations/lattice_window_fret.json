@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_nanmu_planks": {
+      "conditions": {
+        "items": [
+          {
+            "items": "penglai:aged_nanmu_planks"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "penglai:lattice_window_fret"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_nanmu_planks"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "penglai:lattice_window_fret"
+    ]
+  }
+}

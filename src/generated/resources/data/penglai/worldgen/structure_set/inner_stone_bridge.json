@@ -1,0 +1,16 @@
+{
+  "placement": {
+    "type": "penglai:annulus_spread",
+    "max_radius": 1620.0,
+    "min_radius": 720.0,
+    "salt": 190212,
+    "separation": 15,
+    "spacing": 30
+  },
+  "structures": [
+    {
+      "structure": "penglai:inner_stone_bridge",
+      "weight": 1
+    }
+  ]
+}

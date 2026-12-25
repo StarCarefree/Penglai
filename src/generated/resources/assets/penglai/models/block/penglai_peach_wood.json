@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "penglai:block/nature/penglai_peach_log_side",
+    "side": "penglai:block/nature/penglai_peach_log_side"
+  }
+}

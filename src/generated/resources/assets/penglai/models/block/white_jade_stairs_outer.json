@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/outer_stairs",
+  "textures": {
+    "bottom": "penglai:block/jade/white_jade_block",
+    "side": "penglai:block/jade/white_jade_block",
+    "top": "penglai:block/jade/white_jade_block"
+  }
+}

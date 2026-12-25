@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "penglai:block/reed_thatch_slab"
+    },
+    "type=double": {
+      "model": "penglai:block/reed_thatch_block"
+    },
+    "type=top": {
+      "model": "penglai:block/reed_thatch_slab_top"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=east": {
+      "model": "penglai:block/prop/immortal_jade_throne",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "penglai:block/prop/immortal_jade_throne"
+    },
+    "facing=south": {
+      "model": "penglai:block/prop/immortal_jade_throne",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "penglai:block/prop/immortal_jade_throne",
+      "y": 270
+    }
+  }
+}

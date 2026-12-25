@@ -1,0 +1,22 @@
+{
+  "type": "penglai:penglai",
+  "generator": {
+    "type": "minecraft:noise",
+    "biome_source": {
+      "type": "penglai:penglai",
+      "core_immortal_isle": "penglai:core_immortal_isle",
+      "core_immortal_palace": "penglai:core_immortal_palace",
+      "core_jade_grove": "penglai:core_jade_grove",
+      "core_transcendence_pool": "penglai:core_transcendence_pool",
+      "inner_cloud_valley": "penglai:inner_cloud_valley",
+      "inner_ginkgo_grove": "penglai:inner_ginkgo_grove",
+      "inner_jade_peaks": "penglai:inner_jade_peaks",
+      "inner_misty_glen": "penglai:inner_misty_glen",
+      "mist_shallows": "penglai:mist_shallows",
+      "outer_bamboo_isle": "penglai:outer_bamboo_isle",
+      "outer_blossom_shore": "penglai:outer_blossom_shore",
+      "outer_reed_shoals": "penglai:outer_reed_shoals"
+    },
+    "settings": "penglai:penglai"
+  }
+}

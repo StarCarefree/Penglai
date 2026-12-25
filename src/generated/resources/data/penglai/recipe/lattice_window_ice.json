@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "#": {
+      "item": "penglai:aged_nanmu_planks"
+    },
+    "P": {
+      "item": "minecraft:paper"
+    },
+    "S": {
+      "item": "minecraft:stick"
+    }
+  },
+  "pattern": [
+    "#S#",
+    "SPS",
+    "#S#"
+  ],
+  "result": {
+    "count": 4,
+    "id": "penglai:lattice_window_ice"
+  }
+}

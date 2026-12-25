@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "F": {
+      "item": "penglai:frost_silkworm_herb"
+    },
+    "P": {
+      "item": "penglai:phoenix_feather_grass"
+    },
+    "S": {
+      "item": "penglai:spirit_stone"
+    },
+    "W": {
+      "item": "minecraft:string"
+    }
+  },
+  "pattern": [
+    "F F",
+    "PWP",
+    "FSF"
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:lingcan_robe"
+  }
+}

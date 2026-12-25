@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "#": {
+      "item": "penglai:aged_nanmu_planks"
+    },
+    "J": {
+      "item": "penglai:white_jade_slab"
+    }
+  },
+  "pattern": [
+    "#  ",
+    "#J#",
+    "# #"
+  ],
+  "result": {
+    "count": 2,
+    "id": "penglai:immortal_hall_chair"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "penglai:block/celadon_tile_slab"
+    },
+    "type=double": {
+      "model": "penglai:block/celadon_tile_block"
+    },
+    "type=top": {
+      "model": "penglai:block/celadon_tile_slab_top"
+    }
+  }
+}

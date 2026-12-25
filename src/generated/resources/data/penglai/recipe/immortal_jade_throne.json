@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "#": {
+      "item": "minecraft:cyan_wool"
+    },
+    "J": {
+      "item": "penglai:white_jade_block"
+    }
+  },
+  "pattern": [
+    "JJJ",
+    "J#J",
+    "JJJ"
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:immortal_jade_throne"
+  }
+}

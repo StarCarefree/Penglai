@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/slab_top",
+  "textures": {
+    "bottom": "penglai:block/rustic/rammed_earth",
+    "side": "penglai:block/rustic/rammed_earth",
+    "top": "penglai:block/rustic/rammed_earth"
+  }
+}

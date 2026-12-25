@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "C": {
+      "item": "penglai:wushang_core"
+    },
+    "L": {
+      "item": "penglai:lunar_mirror_lotus"
+    },
+    "S": {
+      "item": "penglai:spirit_stone"
+    },
+    "V": {
+      "item": "penglai:void_shard"
+    }
+  },
+  "pattern": [
+    "VSV",
+    "SCS",
+    "LSL"
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:wushang_bian_blade"
+  }
+}

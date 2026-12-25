@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "penglai:item/immortal_herb/immortal_wudao_herb"
+  }
+}

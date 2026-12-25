@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "penglai:spirit_stone_block"
+    }
+  ],
+  "result": {
+    "count": 9,
+    "id": "penglai:spirit_stone"
+  }
+}

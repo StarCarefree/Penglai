@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "J": {
+      "item": "penglai:white_jade_block"
+    },
+    "S": {
+      "item": "penglai:spirit_stone"
+    },
+    "V": {
+      "item": "penglai:void_shard"
+    }
+  },
+  "pattern": [
+    "JSJ",
+    "SVS",
+    "JSJ"
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:formation_core"
+  }
+}

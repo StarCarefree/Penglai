@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "penglai:ancient_bluestone_bricks"
+    },
+    {
+      "item": "penglai:spirit_moss_soil"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "penglai:mossy_bluestone_bricks"
+  }
+}

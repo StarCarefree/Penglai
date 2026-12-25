@@ -1,0 +1,16 @@
+{
+  "placement": {
+    "type": "penglai:annulus_spread",
+    "max_radius": 1600.0,
+    "min_radius": 760.0,
+    "salt": 190213,
+    "separation": 14,
+    "spacing": 28
+  },
+  "structures": [
+    {
+      "structure": "penglai:inner_tea_pavilion",
+      "weight": 1
+    }
+  ]
+}

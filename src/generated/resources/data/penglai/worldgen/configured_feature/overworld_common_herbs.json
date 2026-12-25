@@ -1,0 +1,101 @@
+{
+  "type": "minecraft:flower",
+  "config": {
+    "feature": {
+      "feature": {
+        "type": "minecraft:simple_block",
+        "config": {
+          "to_place": {
+            "type": "minecraft:weighted_state_provider",
+            "entries": [
+              {
+                "data": {
+                  "Name": "penglai:dew_condense_grass"
+                },
+                "weight": 5
+              },
+              {
+                "data": {
+                  "Name": "penglai:crimson_blood_vine"
+                },
+                "weight": 4
+              },
+              {
+                "data": {
+                  "Name": "penglai:moonlight_orchid"
+                },
+                "weight": 4
+              },
+              {
+                "data": {
+                  "Name": "penglai:stone_marrow_moss"
+                },
+                "weight": 4
+              },
+              {
+                "data": {
+                  "Name": "penglai:clearheart_bamboo_shoot"
+                },
+                "weight": 4
+              },
+              {
+                "data": {
+                  "Name": "penglai:golden_cup_lingzhi"
+                },
+                "weight": 3
+              },
+              {
+                "data": {
+                  "Name": "penglai:azure_cloud_fern"
+                },
+                "weight": 4
+              },
+              {
+                "data": {
+                  "Name": "penglai:amber_cicada_flower"
+                },
+                "weight": 3
+              },
+              {
+                "data": {
+                  "Name": "penglai:frost_silkworm_herb"
+                },
+                "weight": 3
+              },
+              {
+                "data": {
+                  "Name": "penglai:cinnabar_knotweed"
+                },
+                "weight": 4
+              },
+              {
+                "data": {
+                  "Name": "penglai:jade_calamus"
+                },
+                "weight": 4
+              },
+              {
+                "data": {
+                  "Name": "penglai:mist_bell_grass"
+                },
+                "weight": 4
+              }
+            ]
+          }
+        }
+      },
+      "placement": [
+        {
+          "type": "minecraft:block_predicate_filter",
+          "predicate": {
+            "type": "minecraft:matching_blocks",
+            "blocks": "minecraft:air"
+          }
+        }
+      ]
+    },
+    "tries": 4,
+    "xz_spread": 3,
+    "y_spread": 2
+  }
+}

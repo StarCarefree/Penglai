@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/fence_inventory",
+  "textures": {
+    "texture": "penglai:block/nature/penglai_peach_planks"
+  }
+}

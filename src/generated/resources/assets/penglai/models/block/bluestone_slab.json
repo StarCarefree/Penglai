@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/slab",
+  "textures": {
+    "bottom": "penglai:block/tile/ancient_bluestone_bricks",
+    "side": "penglai:block/tile/ancient_bluestone_bricks",
+    "top": "penglai:block/tile/ancient_bluestone_bricks"
+  }
+}

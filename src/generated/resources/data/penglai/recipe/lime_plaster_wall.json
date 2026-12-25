@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "B": {
+      "item": "minecraft:bone_meal"
+    },
+    "C": {
+      "item": "minecraft:clay_ball"
+    }
+  },
+  "pattern": [
+    "CB",
+    "BC"
+  ],
+  "result": {
+    "count": 4,
+    "id": "penglai:lime_plaster_wall"
+  }
+}
