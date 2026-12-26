@@ -79,6 +79,42 @@
                   "Name": "penglai:mist_bell_grass"
                 },
                 "weight": 4
+              },
+              {
+                "data": {
+                  "Name": "penglai:snow_plume_grass"
+                },
+                "weight": 4
+              },
+              {
+                "data": {
+                  "Name": "penglai:sand_gold_cistanche"
+                },
+                "weight": 3
+              },
+              {
+                "data": {
+                  "Name": "penglai:cave_glow_agaric"
+                },
+                "weight": 2
+              },
+              {
+                "data": {
+                  "Name": "penglai:sakura_spirit_tea"
+                },
+                "weight": 3
+              },
+              {
+                "data": {
+                  "Name": "penglai:tidal_kelp_bud"
+                },
+                "weight": 3
+              },
+              {
+                "data": {
+                  "Name": "penglai:swamp_miasma_reed"
+                },
+                "weight": 3
               }
             ]
           }

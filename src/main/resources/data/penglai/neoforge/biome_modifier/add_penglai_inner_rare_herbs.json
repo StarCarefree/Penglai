@@ -1,0 +1,13 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": [
+    "penglai:inner_jade_peaks",
+    "penglai:inner_ginkgo_grove",
+    "penglai:inner_misty_glen",
+    "penglai:inner_cloud_valley"
+  ],
+  "features": [
+    "penglai:penglai_inner_rare_herbs"
+  ],
+  "step": "vegetal_decoration"
+}

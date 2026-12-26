@@ -108,5 +108,8 @@ public class AlchemySpiritAshItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("tooltip.penglai.alchemy_spirit_ash").withStyle(ChatFormatting.GRAY));
+        if (flag.hasShiftDown()) {
+            tooltip.add(Component.translatable("tooltip.penglai.alchemy_spirit_ash.detail").withStyle(ChatFormatting.DARK_GRAY));
+        }
     }
 }

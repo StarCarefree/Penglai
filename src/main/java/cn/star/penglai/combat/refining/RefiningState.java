@@ -18,7 +18,7 @@ public final class RefiningState {
     public static final float ESCAPE_HP_RATIO = 0.50F;
     public static final double MAX_RANGE = 14.0;
     public static final double CAGE_MOVE_RADIUS = 1.8;
-    public static final double ORB_ORBIT_RADIUS = 2.2;
+    public static final double ORB_ORBIT_RADIUS = 2.45;
     public static final float PROTECT_MIN_HP = 2.0F;
 
     public enum Phase {

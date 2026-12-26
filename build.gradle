@@ -37,6 +37,11 @@ neoForge {
 
             // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            System.getProperties().each { k, v ->
+                if (k.toString().startsWith('penglai.dynamicQa')) {
+                    systemProperty k.toString(), v.toString()
+                }
+            }
         }
 
         server {

@@ -73,7 +73,12 @@ public class SpiritAccessoryItem extends Item implements GeoItem {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable(tooltipKey).withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.translatable("tooltip.penglai.equip.accessory_slot").withStyle(ChatFormatting.DARK_GREEN));
+        if (flag.hasShiftDown()) {
+            tooltip.add(Component.translatable(tooltipKey + ".shift").withStyle(ChatFormatting.DARK_GREEN));
+        } else {
+            tooltip.add(Component.translatableWithFallback("tooltip.penglai.hold_shift", "[按住 Shift 查看详情]")
+                    .withStyle(ChatFormatting.DARK_GRAY));
+        }
     }
 
     @Override

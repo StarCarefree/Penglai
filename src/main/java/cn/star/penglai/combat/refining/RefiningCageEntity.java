@@ -15,6 +15,17 @@ import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 public final class RefiningCageEntity extends Entity implements GeoEntity {
+    @FunctionalInterface
+    public interface ClientTickHook {
+        void onClientTick(RefiningCageEntity entity);
+    }
+
+    private static volatile ClientTickHook clientTickHook;
+
+    public static void setClientTickHook(ClientTickHook hook) {
+        clientTickHook = hook;
+    }
+
     private static final RawAnimation ANIM_TELEGRAPH =
             RawAnimation.begin().thenLoop("animation.refining_furnace_cage.telegraph");
     private static final RawAnimation ANIM_IMPRISON =
@@ -65,10 +76,19 @@ public final class RefiningCageEntity extends Entity implements GeoEntity {
         return this.entityData.get(DATA_AGE_TICKS);
     }
 
+    public void addExtraLifeTicks(int ticks) {
+        this.maxLifeTicks += Math.max(0, ticks);
+    }
+
     @Override
     public void tick() {
         super.tick();
-        if (!this.level().isClientSide) {
+        if (this.level().isClientSide) {
+            ClientTickHook hook = clientTickHook;
+            if (hook != null) {
+                hook.onClientTick(this);
+            }
+        } else {
             int nextAge = getAgeTicks() + 1;
             this.entityData.set(DATA_AGE_TICKS, nextAge);
             if (nextAge > maxLifeTicks) {

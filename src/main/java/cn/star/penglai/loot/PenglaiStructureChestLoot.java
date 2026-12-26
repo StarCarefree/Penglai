@@ -55,6 +55,8 @@ public final class PenglaiStructureChestLoot {
                                 .apply(SetItemCountFunction.setCount(UniformGenerator.between(1.0F, 2.0F))))
                         .add(LootItem.lootTableItem(PenglaiHerbItems.MIST_BELL_GRASS.get()).setWeight(3)
                                 .apply(SetItemCountFunction.setCount(UniformGenerator.between(1.0F, 2.0F))))
+                        .add(LootItem.lootTableItem(PenglaiHerbItems.SAKURA_SPIRIT_TEA.get()).setWeight(3)
+                                .apply(SetItemCountFunction.setCount(UniformGenerator.between(1.0F, 2.0F))))
                         .add(LootItem.lootTableItem(Items.BAMBOO).setWeight(3)
                                 .apply(SetItemCountFunction.setCount(UniformGenerator.between(2.0F, 6.0F))))
                         .add(LootItem.lootTableItem(Items.EMERALD).setWeight(2)
@@ -68,6 +70,7 @@ public final class PenglaiStructureChestLoot {
                         .add(LootItem.lootTableItem(PenglaiCompassItems.ALCHEMY_CODEX.get()))
                 );
         addOptionalChancePool(builder, "blueprint_spirit_gathering", 0.15F);
+        addOptionalChancePool(builder, "jade_dew_peony", 0.25F);
         return builder;
     }
 
@@ -83,6 +86,8 @@ public final class PenglaiStructureChestLoot {
                                 .apply(SetItemCountFunction.setCount(UniformGenerator.between(1.0F, 2.0F))))
                         .add(LootItem.lootTableItem(PenglaiHerbItems.CLEARHEART_BAMBOO_SHOOT.get()).setWeight(3)
                                 .apply(SetItemCountFunction.setCount(UniformGenerator.between(1.0F, 3.0F))))
+                        .add(LootItem.lootTableItem(PenglaiHerbItems.SAKURA_SPIRIT_TEA.get()).setWeight(3)
+                                .apply(SetItemCountFunction.setCount(UniformGenerator.between(1.0F, 2.0F))))
                         .add(LootItem.lootTableItem(Items.BAMBOO).setWeight(3)
                                 .apply(SetItemCountFunction.setCount(UniformGenerator.between(3.0F, 7.0F))))
                         .add(LootItem.lootTableItem(Items.BREAD).setWeight(3)
@@ -97,6 +102,7 @@ public final class PenglaiStructureChestLoot {
                         .add(LootItem.lootTableItem(PenglaiCompassItems.ALCHEMY_CODEX.get()))
                 );
         addOptionalChancePool(builder, "blueprint_spirit_gathering", 0.15F);
+        addOptionalChancePool(builder, "phantom_fox_tail", 0.25F);
         return builder;
     }
 
@@ -108,6 +114,8 @@ public final class PenglaiStructureChestLoot {
                                 .apply(SetItemCountFunction.setCount(UniformGenerator.between(1.0F, 2.0F))))
                         .add(LootItem.lootTableItem(PenglaiHerbItems.DEW_CONDENSE_GRASS.get()).setWeight(3)
                                 .apply(SetItemCountFunction.setCount(UniformGenerator.between(1.0F, 3.0F))))
+                        .add(LootItem.lootTableItem(PenglaiHerbItems.TIDAL_KELP_BUD.get()).setWeight(3)
+                                .apply(SetItemCountFunction.setCount(UniformGenerator.between(1.0F, 2.0F))))
                         .add(LootItem.lootTableItem(Items.BAMBOO).setWeight(4)
                                 .apply(SetItemCountFunction.setCount(UniformGenerator.between(3.0F, 8.0F))))
                         .add(LootItem.lootTableItem(Items.COOKED_COD).setWeight(4)
@@ -120,6 +128,7 @@ public final class PenglaiStructureChestLoot {
                                 .apply(SetItemCountFunction.setCount(UniformGenerator.between(1.0F, 2.0F))))
                 );
         addOptionalChancePool(builder, "blueprint_spirit_gathering", 0.15F);
+        addOptionalChancePool(builder, "turtle_shell_moss", 0.30F);
         return builder;
     }
 
@@ -139,6 +148,8 @@ public final class PenglaiStructureChestLoot {
                                 .apply(SetItemCountFunction.setCount(UniformGenerator.between(1.0F, 2.0F))))
                         .add(LootItem.lootTableItem(PenglaiHerbItems.CINNABAR_KNOTWEED.get()).setWeight(3)
                                 .apply(SetItemCountFunction.setCount(UniformGenerator.between(1.0F, 2.0F))))
+                        .add(LootItem.lootTableItem(PenglaiHerbItems.SUNFIRE_MARIGOLD.get()).setWeight(2)
+                                .apply(SetItemCountFunction.setCount(UniformGenerator.between(1.0F, 2.0F))))
                         .add(LootItem.lootTableItem(Items.GLASS_BOTTLE).setWeight(4)
                                 .apply(SetItemCountFunction.setCount(UniformGenerator.between(2.0F, 5.0F))))
                         .add(LootItem.lootTableItem(Items.GLOWSTONE_DUST).setWeight(3)
@@ -156,6 +167,7 @@ public final class PenglaiStructureChestLoot {
         addOptionalChoicePool(builder, 0.30F, "rejuvenation_jade_pill", "minor_poe_pill", "juling_peiyuan_pill");
         addOptionalChancePool(builder, "blueprint_clearheart_guard", 0.20F);
         addOptionalCountPool(builder, "alchemy_spirit_ash", 1.0F, 3.0F, 0.60F);
+        addOptionalCountPool(builder, "alchemy_ash_bloom", 1.0F, 2.0F, 0.45F);
         return builder;
     }
 
@@ -179,6 +191,7 @@ public final class PenglaiStructureChestLoot {
                                 .apply(SetItemCountFunction.setCount(ConstantValue.exactly(1.0F))))
                 );
         addOptionalChoicePool(builder, 0.25F, "blueprint_five_elements", "blueprint_liangyi_lock");
+        addOptionalCountPool(builder, "scripture_ink_fern", 1.0F, 2.0F, 0.40F);
         return builder;
     }
 
@@ -205,11 +218,12 @@ public final class PenglaiStructureChestLoot {
                         .add(LootItem.lootTableItem(PenglaiEquipmentItems.LUOXING_BOW_EMBRYO.get()))
                 );
         addOptionalChancePool(builder, "blueprint_star_accelerating", 0.25F);
+        addOptionalCountPool(builder, "starfall_astrolabe_grass", 1.0F, 2.0F, 0.45F);
         return builder;
     }
 
     private static LootTable.Builder sunkenCorridorRuin() {
-        return LootTable.lootTable()
+        LootTable.Builder builder = LootTable.lootTable()
                 .withPool(LootPool.lootPool()
                         .setRolls(UniformGenerator.between(2.0F, 4.0F))
                         .add(LootItem.lootTableItem(PenglaiSpiritItems.SPIRIT_STONE.get()).setWeight(4)
@@ -231,6 +245,10 @@ public final class PenglaiStructureChestLoot {
                         .when(LootItemRandomChanceCondition.randomChance(0.30F))
                         .add(LootItem.lootTableItem(PenglaiEquipmentItems.XUANWU_SHIELD_EMBRYO.get()))
                 );
+        addOptionalChancePool(builder, "coral_pearl_seaweed", 0.35F);
+        addOptionalChancePool(builder, "turtle_shell_moss", 0.30F);
+        addOptionalCountPool(builder, "sunken_abyss_lotus", 1.0F, 2.0F, 0.45F);
+        return builder;
     }
 
     private static LootTable.Builder innerCloudCourtyard() {
@@ -290,6 +308,7 @@ public final class PenglaiStructureChestLoot {
                         .add(LootItem.lootTableItem(PenglaiEquipmentItems.QINGLIAN_VASE_EMBRYO.get()))
                 );
         addOptionalChoicePool(builder, 0.25F, "ningshen_qingxin_pill", "guiyuan_dahuan_pill");
+        addOptionalCountPool(builder, "scripture_ink_fern", 1.0F, 2.0F, 0.40F);
         return builder;
     }
 
@@ -326,6 +345,7 @@ public final class PenglaiStructureChestLoot {
                 );
         addOptionalChoicePool(builder, 0.30F, "supreme_poe_pill", "hujie_zixiao_pill");
         addOptionalChancePool(builder, "blueprint_star_accelerating", 0.25F);
+        addOptionalCountPool(builder, "bell_chime_grass", 1.0F, 3.0F, 0.50F);
         return builder;
     }
 

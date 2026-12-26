@@ -398,12 +398,12 @@ public final class PenglaiGameTests {
         ServerPlayer p1 = createSurvivalPlayer(level, "t3_player1", pos);
         ServerPlayer p2 = createSurvivalPlayer(level, "t3_player2", pos.add(2.0, 0.0, 0.0));
         try {
-            // 1. 校验 26 门术法按阶级完整注册
-            helper.assertValueEqual(PenglaiArtRegistry.size(), 26, "Total registered Penglai arts");
-            helper.assertValueEqual(PenglaiArtRegistry.getIdsByTier(ArtTier.DAOGONG_MINOR).size(), 6, "Daogong arts count");
-            helper.assertValueEqual(PenglaiArtRegistry.getIdsByTier(ArtTier.SIJI_WEAPON).size(), 5, "Siji weapon arts count");
-            helper.assertValueEqual(PenglaiArtRegistry.getIdsByTier(ArtTier.HUALONG_HIGH).size(), 6, "Hualong high arts count");
-            helper.assertValueEqual(PenglaiArtRegistry.getIdsByTier(ArtTier.XIANTAI_IMMORTAL).size(), 8, "Xiantai immortal arts count");
+            // 1. 校验 121 门术法按阶级完整注册（30 / 30 / 30 / 30 / 1）
+            helper.assertValueEqual(PenglaiArtRegistry.size(), 121, "Total registered Penglai arts");
+            helper.assertValueEqual(PenglaiArtRegistry.getIdsByTier(ArtTier.DAOGONG_MINOR).size(), 30, "Daogong arts count");
+            helper.assertValueEqual(PenglaiArtRegistry.getIdsByTier(ArtTier.SIJI_WEAPON).size(), 30, "Siji weapon arts count");
+            helper.assertValueEqual(PenglaiArtRegistry.getIdsByTier(ArtTier.HUALONG_HIGH).size(), 30, "Hualong high arts count");
+            helper.assertValueEqual(PenglaiArtRegistry.getIdsByTier(ArtTier.XIANTAI_IMMORTAL).size(), 30, "Xiantai immortal arts count");
             helper.assertValueEqual(PenglaiArtRegistry.getIdsByTier(ArtTier.SPECIAL_SECRET).size(), 1, "Special secret arts count");
             helper.assertTrue(PenglaiArtRegistry.get(PenglaiArtRegistry.XUSHEN_SHU).isPresent(), "Xushen art must be registered");
 
@@ -424,18 +424,47 @@ public final class PenglaiGameTests {
             helper.assertValueEqual(ArtExecutionHandler.awakenImmortalArt(p1), art1,
                     "Re-awakening for same player must be idempotent");
 
-            // 抽满 8 人唯一池 + 第 9 人安全回退不破坏归属
+            // 抽满 30 人唯一池 + 第 31 人安全回退不破坏归属
             Set<ResourceLocation> uniqueDrawn = new HashSet<>();
             uniqueDrawn.add(art1);
             uniqueDrawn.add(art2);
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < 28; i++) {
                 uniqueDrawn.add(pool.drawOrFallback(UUID.randomUUID(), level.random));
             }
-            helper.assertValueEqual(uniqueDrawn.size(), 8, "8 players must exhaust all 8 unique immortal arts without duplicates");
-            Map<ResourceLocation, UUID> snapshotBefore9th = pool.snapshot();
-            ResourceLocation fallback9th = pool.drawOrFallback(UUID.randomUUID(), level.random);
-            helper.assertTrue(PenglaiArtRegistry.get(fallback9th).isPresent(), "9th player fallback must be a valid art");
-            helper.assertValueEqual(pool.snapshot(), snapshotBefore9th, "9th player fallback must not overwrite existing owners");
+            helper.assertValueEqual(uniqueDrawn.size(), 30, "30 players must exhaust all 30 unique immortal arts without duplicates");
+            Map<ResourceLocation, UUID> snapshotBefore31st = pool.snapshot();
+            ResourceLocation fallback31st = pool.drawOrFallback(UUID.randomUUID(), level.random);
+            helper.assertTrue(PenglaiArtRegistry.get(fallback31st).isPresent(), "31st player fallback must be a valid art");
+            helper.assertValueEqual(pool.snapshot(), snapshotBefore31st, "31st player fallback must not overwrite existing owners");
+
+            // 2b. 抽测 V2 新增法则/天象术法真实执行及《封天锁灵》禁活炼联动
+            WushangBossEntity silenceDummy = PenglaiEntities.WUSHANG_SHENGYAO.get().create(level);
+            helper.assertTrue(silenceDummy != null, "Failed to create dummy for V2 art test");
+            silenceDummy.moveTo(p1.getX(), p1.getY(), p1.getZ() + 4.0, 180.0F, 0.0F);
+            silenceDummy.setNoAi(true);
+            level.addFreshEntity(silenceDummy);
+            p1.setYRot(0.0F);
+            p1.setXRot(0.0F);
+            CultivationData p1Data = PenglaiAttachments.get(p1);
+            for (String path : List.of("fengtian_suoling", "zhanxian_feidao", "yunxing_zhuishi")) {
+                ResourceLocation testArtId = Penglai.id(path);
+                helper.assertTrue(PenglaiArtRegistry.get(testArtId).isPresent(), "V2 art missing: " + path);
+                p1Data.learnedArts().add(testArtId);
+                p1Data.setEquippedArt(0, testArtId);
+                p1Data.setSlotCooldown(0, 0, 0);
+                silenceDummy.invulnerableTime = 0;
+                ArtExecutionHandler.castSlot(p1, 0);
+            }
+            helper.assertTrue(silenceDummy.getPersistentData().getLong(cn.star.penglai.art.ArtCombatEvents.TAG_SILENCE_UNTIL) > level.getGameTime(),
+                    "fengtian_suoling must apply TAG_SILENCE_UNTIL");
+            p2.setHealth(2.0F);
+            p2.teleportTo(level, silenceDummy.getX(), silenceDummy.getY(), silenceDummy.getZ() + 2.0, 0.0F, 0.0F);
+            helper.assertFalse(RefiningManager.tryStartRefining(silenceDummy, p2, RefiningState.Tier.MINOR, RefiningState.Style.FURNACE, 23),
+                    "Silenced boss must not be able to start live refining");
+            p2.setHealth(p2.getMaxHealth());
+            silenceDummy.discard();
+            level.getEntitiesOfClass(ArtEffectEntity.class, new AABB(p1.blockPosition()).inflate(24.0))
+                    .forEach(ArtEffectEntity::discard);
 
             // 3. 四极武器神通烙印 DataComponent 与实战释放
             CultivationService.setStage(p1, CultivationStage.SIJI_1.index());
@@ -503,69 +532,49 @@ public final class PenglaiGameTests {
         Vec3 pos = helper.absoluteVec(new Vec3(7.5, 1.0, 7.5));
         ServerPlayer alchemist = createSurvivalPlayer(level, "t4_alchemist", pos);
 
-        // 1. 验证 9 种丹药（10 条配方规则）精确匹配
-        helper.assertValueEqual(AlchemyRecipeRegistry.allRecipes().size(), 10, "Alchemy recipe rule count (9 pills + 1 variant)");
-        assertRecipeMatch(helper, "hujie_zixiao_pill", Map.of(
-                PenglaiHerbItems.THUNDER_PURPLE_BAMBOO.get(), 2,
-                PenglaiHerbItems.FROST_SILKWORM_HERB.get(), 2,
-                PenglaiSpiritItems.VOID_SHARD.get(), 2,
-                PenglaiSpiritItems.SPIRIT_STONE.get(), 5,
-                PenglaiFarmItems.IMMORTAL_GINSENG_HERB.get(), 1
-        ));
-        assertRecipeMatch(helper, "supreme_poe_pill_complete", Map.of(
-                PenglaiSpiritItems.SPIRIT_STONE.get(), 6,
-                PenglaiSpiritItems.VOID_SHARD.get(), 2,
-                PenglaiHerbItems.LUNAR_MIRROR_LOTUS.get(), 2,
-                PenglaiFarmItems.IMMORTAL_QINGLIAN_HERB.get(), 2
-        ));
-        assertRecipeMatch(helper, "supreme_poe_pill_incomplete", Map.of(
-                PenglaiSpiritItems.SPIRIT_STONE.get(), 6,
-                PenglaiSpiritItems.VOID_SHARD.get(), 2,
-                PenglaiHerbItems.LUNAR_MIRROR_LOTUS.get(), 2,
-                PenglaiFarmItems.INCOMPLETE_GINSENG_HERB.get(), 3
-        ));
-        assertRecipeMatch(helper, "major_poe_pill", Map.of(
-                PenglaiSpiritItems.SPIRIT_STONE.get(), 4,
-                PenglaiHerbItems.NINE_APERTURE_GINSENG.get(), 2,
-                PenglaiHerbItems.STARLIGHT_GINKGO.get(), 1,
-                PenglaiFarmItems.INCOMPLETE_QINGLIAN_HERB.get(), 1
-        ));
-        assertRecipeMatch(helper, "guiyuan_dahuan_pill", Map.of(
-                PenglaiHerbItems.GOLDEN_CUP_LINGZHI.get(), 2,
-                PenglaiHerbItems.PHOENIX_FEATHER_GRASS.get(), 1,
-                PenglaiHerbItems.FROST_JADE_LOTUS.get(), 1,
-                PenglaiFarmItems.INCOMPLETE_XUANWU_HERB.get(), 1
-        ));
-        assertRecipeMatch(helper, "longxiang_duanti_pill", Map.of(
-                PenglaiHerbItems.CINNABAR_KNOTWEED.get(), 2,
-                PenglaiHerbItems.STONE_MARROW_MOSS.get(), 2,
-                PenglaiHerbItems.DRAGON_SCALE_ALOE.get(), 1,
-                PenglaiHerbItems.CRIMSON_FLAME_BERRY.get(), 1
-        ));
-        assertRecipeMatch(helper, "juling_peiyuan_pill", Map.of(
-                PenglaiSpiritItems.SPIRIT_STONE.get(), 3,
-                PenglaiHerbItems.JADE_CALAMUS.get(), 2,
-                PenglaiHerbItems.AZURE_CLOUD_FERN.get(), 1,
-                PenglaiHerbItems.AMBER_CICADA_FLOWER.get(), 1
-        ));
-        assertRecipeMatch(helper, "ningshen_qingxin_pill", Map.of(
-                PenglaiHerbItems.CLEARHEART_BAMBOO_SHOOT.get(), 2,
-                PenglaiHerbItems.MOONLIGHT_ORCHID.get(), 2,
-                PenglaiHerbItems.MIST_BELL_GRASS.get(), 1,
-                PenglaiSpiritItems.SPIRIT_STONE.get(), 1
-        ));
-        assertRecipeMatch(helper, "minor_poe_pill", Map.of(
-                PenglaiSpiritItems.SPIRIT_STONE.get(), 2,
-                PenglaiHerbItems.DEW_CONDENSE_GRASS.get(), 2,
-                PenglaiHerbItems.GOLDEN_CUP_LINGZHI.get(), 1,
-                PenglaiFarmItems.INCOMPLETE_CRIMSON_FLAME_BERRY.get(), 1
-        ));
-        assertRecipeMatch(helper, "rejuvenation_jade_pill", Map.of(
-                PenglaiHerbItems.DEW_CONDENSE_GRASS.get(), 2,
-                PenglaiHerbItems.CRIMSON_BLOOD_VINE.get(), 1,
-                PenglaiHerbItems.EMERALD_LINGZHI.get(), 1,
-                PenglaiSpiritItems.SPIRIT_STONE.get(), 1
-        ));
+        // 1. 验证全部 37 条丹方精确匹配、零冲突且 ID 唯一
+        List<cn.star.penglai.alchemy.AlchemyRecipe> allRecipes = AlchemyRecipeRegistry.allRecipes();
+        helper.assertValueEqual(allRecipes.size(), 37, "Alchemy recipe rule count");
+        Set<String> seenRecipeIds = new HashSet<>();
+        for (cn.star.penglai.alchemy.AlchemyRecipe recipe : allRecipes) {
+            helper.assertTrue(seenRecipeIds.add(recipe.id()), "Duplicate recipe id: " + recipe.id());
+            Map<Item, Integer> exactInputs = buildSampleInputsForRecipe(helper, recipe);
+            assertRecipeMatch(helper, recipe.id(), exactInputs);
+        }
+
+        // 抽测新增 V2 丹药真实服用与微连线钩子生效
+        ItemStack gengjinPill = new ItemStack(PenglaiPillItems.GENGJIN_FENGMANG_PILL.get());
+        gengjinPill.getItem().finishUsingItem(gengjinPill, level, alchemist);
+        assertClose(helper, AlchemyBuffData.getWeaponArtDamageMultiplier(alchemist), 1.15, 1e-4, "Gengjin weapon art mult");
+
+        ItemStack chiyanPill = new ItemStack(PenglaiPillItems.CHIYAN_FENSUI_PILL.get());
+        chiyanPill.getItem().finishUsingItem(chiyanPill, level, alchemist);
+        assertClose(helper, AlchemyBuffData.getFireThunderArtMultiplier(alchemist), 1.20, 1e-4, "Chiyan fire/thunder mult");
+
+        ItemStack xuanbingPill = new ItemStack(PenglaiPillItems.XUANBING_NINGSHA_PILL.get());
+        xuanbingPill.getItem().finishUsingItem(xuanbingPill, level, alchemist);
+        assertClose(helper, AlchemyBuffData.getWaterIceWindArtMultiplier(alchemist), 1.20, 1e-4, "Xuanbing water/ice/wind mult");
+
+        ItemStack pojunPill = new ItemStack(PenglaiPillItems.POJUN_ZHANXIAN_PILL.get());
+        pojunPill.getItem().finishUsingItem(pojunPill, level, alchemist);
+        assertClose(helper, AlchemyBuffData.getShieldOrCoreDamageMultiplier(alchemist), 1.50, 1e-4, "Pojun shield/core mult");
+
+        ItemStack bingxinPill = new ItemStack(PenglaiPillItems.BINGXIN_BIHUO_PILL.get());
+        bingxinPill.getItem().finishUsingItem(bingxinPill, level, alchemist);
+        assertClose(helper, AlchemyBuffData.getLiveRefiningBurnMultiplier(alchemist), 0.60, 1e-4, "Bingxin refining burn mult");
+        helper.assertValueEqual(AlchemyBuffData.getLiveRefiningEscapeBonusTicks(alchemist), 30, "Bingxin escape bonus ticks");
+
+        ItemStack lingtaiPill = new ItemStack(PenglaiPillItems.LINGTAI_WUDAO_PILL.get());
+        lingtaiPill.getItem().finishUsingItem(lingtaiPill, level, alchemist);
+        helper.assertTrue(AlchemyBuffData.isFreeWeaponArtDurability(alchemist), "Lingtai free weapon art durability");
+
+        ItemStack taiyiPill = new ItemStack(PenglaiPillItems.TAIYI_DUJIE_PILL.get());
+        taiyiPill.getItem().finishUsingItem(taiyiPill, level, alchemist);
+        alchemist.setHealth(Math.max(1.0F, alchemist.getMaxHealth() - 10.0F));
+        float hpBeforeBolt = alchemist.getHealth();
+        AlchemyBuffData.onTribulationBoltHit(alchemist);
+        helper.assertTrue(alchemist.getHealth() > hpBeforeBolt, "Taiyi pill must heal on tribulation bolt hit");
+        AlchemyBuffData.clearPlayer(alchemist.getUUID());
 
         // 2. 验证高阶优先匹配（同时具备护劫紫霄丹与回春玉露丹材料）
         Map<Item, Integer> combined = new LinkedHashMap<>();
@@ -640,6 +649,35 @@ public final class PenglaiGameTests {
                 "Expected recipe " + expectedId + " but got " + (match == null ? "null" : match.recipe().id()));
     }
 
+    private static Map<Item, Integer> buildSampleInputsForRecipe(GameTestHelper helper,
+                                                                 cn.star.penglai.alchemy.AlchemyRecipe recipe) {
+        Map<Item, Integer> inputs = new LinkedHashMap<>();
+        for (cn.star.penglai.alchemy.AlchemyRecipe.IngredientSlot slot : recipe.ingredients()) {
+            Item picked = switch (slot.label()) {
+                case "tag.penglai.immortal_or_incomplete_saint", "tag.penglai.complete_immortal", "tag.penglai.any_immortal" ->
+                        PenglaiFarmItems.IMMORTAL_GINSENG_HERB.get();
+                case "tag.penglai.incomplete_immortal" ->
+                        PenglaiFarmItems.INCOMPLETE_GINSENG_HERB.get();
+                case "tag.penglai.any_spirit_herb" ->
+                        PenglaiFarmItems.INCOMPLETE_CRIMSON_FLAME_BERRY.get();
+                default -> {
+                    Item found = null;
+                    for (Item candidate : BuiltInRegistries.ITEM) {
+                        if (slot.matcher().test(candidate)) {
+                            found = candidate;
+                            break;
+                        }
+                    }
+                    yield found;
+                }
+            };
+            helper.assertTrue(picked != null && slot.matcher().test(picked),
+                    "Could not resolve reagent for recipe " + recipe.id() + " slot=" + slot.label());
+            inputs.merge(picked, slot.count(), Integer::sum);
+        }
+        return inputs;
+    }
+
     private static void spawnDrop(ServerLevel level, Vec3 pos, ItemStack stack) {
         ItemEntity item = new ItemEntity(level, pos.x, pos.y - 0.5, pos.z, stack);
         item.setPickUpDelay(32767);
@@ -665,7 +703,19 @@ public final class PenglaiGameTests {
         Vec3 playerPos = helper.absoluteVec(new Vec3(7.5, 1.0, 7.5));
         ServerPlayer farmer = createSurvivalPlayer(level, "t5_farmer", playerPos);
         try {
-            // 1. 校验 26 种不完整药材全可种植且映射完整产出
+            // 1. 校验 49 种野外/可种植药材（含 12 种珍稀灵药 SPIRIT_RARE_COMPLETE）
+            helper.assertValueEqual(PenglaiHerbItems.allItems().size(), 49, "Total wild/plantable herb items (18+19+12)");
+            helper.assertValueEqual(PenglaiHerbItems.commonItems().size(), 18, "Common herbs count");
+            helper.assertValueEqual(PenglaiHerbItems.spiritItems().size(), 19, "Spirit herbs count");
+            helper.assertValueEqual(PenglaiHerbItems.rareSpiritItems().size(), 12, "Rare spirit herbs count");
+            for (var rareHolder : PenglaiHerbItems.rareSpiritItems()) {
+                Item rareItem = rareHolder.get();
+                helper.assertTrue(rareItem instanceof cn.star.penglai.herb.HerbItem hi
+                                && hi.tier() == cn.star.penglai.farm.HerbTier.SPIRIT_RARE_COMPLETE && hi.isSpirit(),
+                        "Rare spirit herb must use SPIRIT_RARE_COMPLETE: " + rareHolder.getId());
+            }
+
+            // 1b. 校验 26 种不完整药材全可种植且映射完整产出
             List<Item> incompleteAll = new ArrayList<>();
             PenglaiFarmItems.incompleteSpiritItems().forEach(h -> incompleteAll.add(h.get()));
             PenglaiFarmItems.incompleteImmortalItems().forEach(h -> incompleteAll.add(h.get()));
@@ -692,11 +742,32 @@ public final class PenglaiGameTests {
                         "Complete immortal/saint herb must NOT be plantable: " + item);
             }
 
-            // 3. 实地在 spirit_farmland 上种植不完整药材并尝试种植完整圣药
+            // 3. 实地在 spirit_farmland 上种植不完整药材、珍稀灵药并尝试种植完整圣药
             BlockPos soilPos1 = helper.absolutePos(new BlockPos(2, 1, 2));
             BlockPos soilPos2 = helper.absolutePos(new BlockPos(3, 1, 2));
+            BlockPos soilPos3 = helper.absolutePos(new BlockPos(4, 1, 2));
             level.setBlock(soilPos1, PenglaiFarmBlocks.SPIRIT_FARMLAND.get().defaultBlockState(), Block.UPDATE_ALL);
             level.setBlock(soilPos2, PenglaiFarmBlocks.SPIRIT_FARMLAND.get().defaultBlockState(), Block.UPDATE_ALL);
+            level.setBlock(soilPos3, PenglaiFarmBlocks.SPIRIT_FARMLAND.get().defaultBlockState(), Block.UPDATE_ALL);
+
+            ItemStack rareLotus = new ItemStack(PenglaiHerbItems.CLOUD_SEA_SNOW_LOTUS.get());
+            farmer.setItemInHand(InteractionHand.MAIN_HAND, rareLotus);
+            InteractionResult rarePlantRes = rareLotus.useOn(new UseOnContext(
+                    level, farmer, InteractionHand.MAIN_HAND, rareLotus,
+                    new BlockHitResult(Vec3.atCenterOf(soilPos3), Direction.UP, soilPos3, false)
+            ));
+            helper.assertTrue(rarePlantRes.consumesAction()
+                            && level.getBlockState(soilPos3.above()).is(PenglaiFarmBlocks.CULTIVATED_HERB.get()),
+                    "Rare spirit herb should plant onto spirit_farmland");
+            CultivatedHerbBlockEntity rareBe = (CultivatedHerbBlockEntity) level.getBlockEntity(soilPos3.above());
+            helper.assertTrue(rareBe != null && rareBe.tier() == cn.star.penglai.farm.HerbTier.SPIRIT_RARE_COMPLETE,
+                    "Rare planted herb BE should store SPIRIT_RARE_COMPLETE");
+            CultivationService.setStage(farmer, CultivationStage.DAOGONG_HEART.index());
+            int expBeforeRefine = PenglaiAttachments.get(farmer).exp();
+            rareLotus = new ItemStack(PenglaiHerbItems.CLOUD_SEA_SNOW_LOTUS.get());
+            rareLotus.getItem().finishUsingItem(rareLotus, level, farmer);
+            helper.assertTrue(PenglaiAttachments.get(farmer).exp() > expBeforeRefine,
+                    "Rare spirit herb must grant exp when refined");
 
             ItemStack incZhenlong = new ItemStack(PenglaiFarmItems.INCOMPLETE_ZHENLONG_HERB.get());
             farmer.setItemInHand(InteractionHand.MAIN_HAND, incZhenlong);

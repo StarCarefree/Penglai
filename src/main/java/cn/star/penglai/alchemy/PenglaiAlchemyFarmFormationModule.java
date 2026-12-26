@@ -50,6 +50,13 @@ public final class PenglaiAlchemyFarmFormationModule {
         forgeBus.addListener(PenglaiFarmEvents::onRightClickBlock);
         forgeBus.addListener(FormationManager::onLivingIncomingDamage);
         forgeBus.addListener(AlchemyBuffData::onLivingIncomingDamage);
+        forgeBus.addListener(AlchemyBuffData::onLivingDamagePost);
+        forgeBus.addListener(AlchemyBuffData::onLivingHeal);
+        forgeBus.addListener(AlchemyBuffData::onLivingDeath);
+        forgeBus.addListener(AlchemyBuffData::onMobEffectApplicable);
+        forgeBus.addListener(AlchemyBuffData::onCriticalHit);
+        forgeBus.addListener(AlchemyBuffData::onLivingChangeTarget);
+        forgeBus.addListener(AlchemyBuffData::onBlockBreak);
         forgeBus.addListener((ServerTickEvent.Post e) -> AlchemySessionManager.tickAll(e.getServer()));
         forgeBus.addListener((PlayerTickEvent.Post e) -> {
             if (e.getEntity() instanceof ServerPlayer sp) {
@@ -58,6 +65,11 @@ public final class PenglaiAlchemyFarmFormationModule {
         });
         forgeBus.addListener((PlayerEvent.PlayerLoggedOutEvent e) ->
                 AlchemyBuffData.clearPlayer(e.getEntity().getUUID()));
+        forgeBus.addListener((PlayerEvent.PlayerRespawnEvent e) -> {
+            if (!e.isEndConquered()) {
+                AlchemyBuffData.clearPlayer(e.getEntity().getUUID());
+            }
+        });
         forgeBus.addListener((LevelEvent.Unload e) -> {
             if (e.getLevel() instanceof ServerLevel sl) {
                 FormationManager.clearDimension(sl.dimension());

@@ -266,42 +266,82 @@ public final class PenglaiEquipmentItems {
         zh.accept("item.penglai.saint_essence_yutu", "玉兔圣药精华");
         en.accept("item.penglai.saint_essence_yutu", "Yutu Saint Essence");
 
-        zh.accept("tooltip.penglai.qingfeng_spirit_sword", "灵器 · 对蓬莱生灵增伤 15%，命中获轻迅捷");
-        en.accept("tooltip.penglai.qingfeng_spirit_sword", "Spirit Tier · +15% dmg vs Penglai mobs, brief Speed on hit");
-        zh.accept("tooltip.penglai.liekong_heavy_axe", "灵器 · 重劈破盾；烙印乱古一斧伤害 +12%");
-        en.accept("tooltip.penglai.liekong_heavy_axe", "Spirit Tier · Shield-breaking; +12% dmg with Luangu Axe art");
-        zh.accept("tooltip.penglai.liuyun_halberd", "灵器 · 攻击距离 +1.5，无视 15% 护甲；流云刺冷却 -15%");
-        en.accept("tooltip.penglai.liuyun_halberd", "Spirit Tier · +1.5 reach, 15% armor pierce, -15% Liuyun Thrust CD");
-        zh.accept("tooltip.penglai.juling_jade_pendant", "灵器饰品 · 被动吐纳与灵石修为 +25%");
-        en.accept("tooltip.penglai.juling_jade_pendant", "Accessory · +25% passive & spirit stone cultivation exp");
-        zh.accept("tooltip.penglai.bixie_jade_talisman", "灵器饰品 · 中毒/凋零时长减半，活炼吸灵伤害 -20%");
-        en.accept("tooltip.penglai.bixie_jade_talisman", "Accessory · Halves poison/wither duration; -20% live-refining drain");
-        zh.accept("tooltip.penglai.lingcan_robe", "灵器法衣 · 全术法与神通冷却 -10%，移速 +8%");
-        en.accept("tooltip.penglai.lingcan_robe", "Spirit Robe · -10% art/weapon-art CD, +8% move speed");
+        zh.accept("tooltip.penglai.qingfeng_spirit_sword", "灵器 · 斩蓬莱生灵+15%，命中微加速");
+        en.accept("tooltip.penglai.qingfeng_spirit_sword", "Spirit · +15% vs Penglai mobs, brief Speed");
+        zh.accept("tooltip.penglai.qingfeng_spirit_sword.shift", "对蓬莱灵/仙药伤害+15%，命中获短暂迅捷");
+        en.accept("tooltip.penglai.qingfeng_spirit_sword.shift", "+15% dmg to Penglai creatures; grants brief Speed on hit.");
 
-        zh.accept("tooltip.penglai.qianhe_feather_fan", "半仙兵 · 风/水术法伤害 +15%；Shift+右键：霜翎风波 (10s)");
-        en.accept("tooltip.penglai.qianhe_feather_fan", "Half-Immortal · +15% wind/water art dmg; Shift+RC: Frost Gale (10s)");
-        zh.accept("tooltip.penglai.huangyan_spirit_sword", "半仙兵 · 火术伤害 +15%，三击爆燃；Shift+右键：凰炎弧 (10s)");
-        en.accept("tooltip.penglai.huangyan_spirit_sword", "Half-Immortal · +15% fire art dmg, 3-hit blast; Shift+RC: Flame Arc (10s)");
-        zh.accept("tooltip.penglai.xuanwu_zhenyue_shield", "半仙兵 · 副手护甲+2/韧性+2");
-        en.accept("tooltip.penglai.xuanwu_zhenyue_shield", "Half-Immortal · +2 Armor/+2 Toughness in offhand");
+        zh.accept("tooltip.penglai.liekong_heavy_axe", "灵器 · 重劈必破盾，乱古斧伤+12%");
+        en.accept("tooltip.penglai.liekong_heavy_axe", "Spirit · Breaks shields; +12% Luangu Axe");
+        zh.accept("tooltip.penglai.liekong_heavy_axe.shift", "攻击必定破盾；承载《乱古一斧》伤害+12%");
+        en.accept("tooltip.penglai.liekong_heavy_axe.shift", "100% shield disable; +12% dmg when imprinted with Luangu Axe.");
+
+        zh.accept("tooltip.penglai.liuyun_halberd", "灵器 · 距+1.5，穿甲15%");
+        en.accept("tooltip.penglai.liuyun_halberd", "Spirit · +1.5 Reach, 15% armor pierce");
+        zh.accept("tooltip.penglai.liuyun_halberd.shift", "攻击距离+1.5，无视15%护甲；《流云刺》冷却-15%");
+        en.accept("tooltip.penglai.liuyun_halberd.shift", "+1.5 reach, ignores 15% armor; -15% Liuyun Thrust CD.");
+
+        zh.accept("tooltip.penglai.juling_jade_pendant", "灵器饰品 · 吐纳与灵石修为+25%");
+        en.accept("tooltip.penglai.juling_jade_pendant", "Relic · +25% passive & stone Qi gain");
+        zh.accept("tooltip.penglai.juling_jade_pendant.shift", "置于副手或快捷栏生效：被动吐纳与吸纳灵石修为+25%");
+        en.accept("tooltip.penglai.juling_jade_pendant.shift", "Active in offhand/hotbar: +25% passive Qi & Spirit Stone Exp.");
+
+        zh.accept("tooltip.penglai.bixie_jade_talisman", "灵器饰品 · 毒凋减半，活炼伤-20%");
+        en.accept("tooltip.penglai.bixie_jade_talisman", "Relic · -50% Poison/Wither, -20% cage burn");
+        zh.accept("tooltip.penglai.bixie_jade_talisman.shift", "置于副手或快捷栏生效：中毒/凋零时长减半，活炼灼烧-20%");
+        en.accept("tooltip.penglai.bixie_jade_talisman.shift", "Active in offhand/hotbar: halves Poison/Wither & -20% refining burn.");
+
+        zh.accept("tooltip.penglai.lingcan_robe", "灵器法衣 · 全术法冷却-10%，移速+8%");
+        en.accept("tooltip.penglai.lingcan_robe", "Robe · -10% all Art CD, +8% move speed");
+        zh.accept("tooltip.penglai.lingcan_robe.shift", "穿戴生效：全部术法与武器神通冷却-10%，移动速度+8%");
+        en.accept("tooltip.penglai.lingcan_robe.shift", "Worn: -10% Art & Weapon-Art cooldowns, +8% movement speed.");
+
+        zh.accept("tooltip.penglai.qianhe_feather_fan", "半仙兵 · 风水术+15%｜技：霜翎风波");
+        en.accept("tooltip.penglai.qianhe_feather_fan", "Half-Immortal · +15% Wind/Water｜Frost Gale");
+        zh.accept("tooltip.penglai.qianhe_feather_fan.shift", "风/水术法伤害+15%｜Shift+右键：霜翎风波 (冷却10s)");
+        en.accept("tooltip.penglai.qianhe_feather_fan.shift", "+15% Wind/Water art dmg｜Shift+RC: Frost Gale wave (10s CD).");
+
+        zh.accept("tooltip.penglai.huangyan_spirit_sword", "半仙兵 · 火术+15%｜技：凰炎弧斩");
+        en.accept("tooltip.penglai.huangyan_spirit_sword", "Half-Immortal · +15% Fire & blast｜Flame Arc");
+        zh.accept("tooltip.penglai.huangyan_spirit_sword.shift", "火术伤害+15%，三击爆燃｜Shift+右键：凰炎弧斩 (冷却10s)");
+        en.accept("tooltip.penglai.huangyan_spirit_sword.shift", "+15% Fire art dmg, 3-hit blast｜Shift+RC: Flame Arc (10s CD).");
+
+        zh.accept("tooltip.penglai.xuanwu_zhenyue_shield", "半仙兵 · 副手+2甲韧，举盾完美弹反");
+        en.accept("tooltip.penglai.xuanwu_zhenyue_shield", "Half-Immortal · +2 Armor/Tough & Perfect Parry");
+        zh.accept("tooltip.penglai.xuanwu_zhenyue_shield.shift", "副手+2护甲/+2韧性；举盾0.4s内受击弹反40%伤并回10%血");
+        en.accept("tooltip.penglai.xuanwu_zhenyue_shield.shift", "Offhand +2 Armor/Tough; 0.4s parry reflects 40% dmg & heals 10%.");
         zh.accept("tooltip.penglai.xuanwu_zhenyue_shield.parry", "0.4s 内完美格挡：弹反 40% 伤害并回复 10% 生命");
         en.accept("tooltip.penglai.xuanwu_zhenyue_shield.parry", "0.4s Perfect Parry: reflect 40% dmg & heal 10% HP");
-        zh.accept("tooltip.penglai.qinglian_pure_vase", "半仙兵法宝 · 每 6s 净化 1 负面；右键甘露回血 30% (25s)");
-        en.accept("tooltip.penglai.qinglian_pure_vase", "Relic · Cleanse 1 debuff/6s; RC: heal 30% HP (25s)");
-        zh.accept("tooltip.penglai.luoxing_spirit_bow", "半仙兵 · 无需箭矢，满蓄落星光柱范围伤");
-        en.accept("tooltip.penglai.luoxing_spirit_bow", "Half-Immortal · Arrowless; full draw calls a starlight pillar");
-        zh.accept("tooltip.penglai.luoxing_spirit_bow.shift", "Shift+右键：触发烙印神通或三矢星雨 (8s)");
-        en.accept("tooltip.penglai.luoxing_spirit_bow.shift", "Shift+RC: trigger imprinted art or 3-arrow volley (8s)");
 
-        zh.accept("tooltip.penglai.zhenlong_yuangu_sword", "仙兵 · 破寂法体，神通伤害+25%，三击剑气；Shift+右键：龙渊域 (18s)");
-        en.accept("tooltip.penglai.zhenlong_yuangu_sword", "Immortal · Pierces Wushang ward, +25% art dmg; Shift+RC: Dragon Domain (18s)");
-        zh.accept("tooltip.penglai.wushang_bian_blade", "仙兵 · 破灵核2×伤害，命中回血；Shift+右键：彼岸瞬斩 (12s)");
-        en.accept("tooltip.penglai.wushang_bian_blade", "Immortal · 2x vs refining cores, hit heal; Shift+RC: Bian Dash (12s)");
-        zh.accept("tooltip.penglai.qingming_immortal_bell", "仙兵法宝 · 常驻减伤 12% & 冷却 -15%；右键钟鸣护盾抗雷劫 35% (30s)");
-        en.accept("tooltip.penglai.qingming_immortal_bell", "Immortal Relic · 12% DR & -15% CD; RC: bell ward blocks 35% tribulation (30s)");
-        zh.accept("tooltip.penglai.shenliu_branch_staff", "仙兵 · 永不损坏，术法+25%、治疗+30%；Shift+右键：垂碧幕 (22s)");
-        en.accept("tooltip.penglai.shenliu_branch_staff", "Immortal · Unbreakable, +25% art & +30% heal; Shift+RC: Verdant Curtain (22s)");
+        zh.accept("tooltip.penglai.qinglian_pure_vase", "半仙兵法宝 · 自净负面，右键回30%血");
+        en.accept("tooltip.penglai.qinglian_pure_vase", "Relic · Auto-cleanse; RC heals 30% HP");
+        zh.accept("tooltip.penglai.qinglian_pure_vase.shift", "副手/快捷栏每6s净1项负面；手持右键甘露回30%血 (25s)");
+        en.accept("tooltip.penglai.qinglian_pure_vase.shift", "Hotbar/offhand cleanses 1 debuff/6s; RC restores 30% HP (25s CD).");
+
+        zh.accept("tooltip.penglai.luoxing_spirit_bow", "半仙兵 · 免箭凝星矢，满蓄落星柱");
+        en.accept("tooltip.penglai.luoxing_spirit_bow", "Half-Immortal · Arrowless starlight pillar bow");
+        zh.accept("tooltip.penglai.luoxing_spirit_bow.shift", "无需箭矢，满蓄唤星柱轰击｜Shift+右键：神通或三矢星雨 (8s)");
+        en.accept("tooltip.penglai.luoxing_spirit_bow.shift", "No arrows needed; full draw calls star pillar｜Shift+RC: Star Volley (8s).");
+
+        zh.accept("tooltip.penglai.zhenlong_yuangu_sword", "仙兵 · 破寂法，神通+25%｜技：龙渊域");
+        en.accept("tooltip.penglai.zhenlong_yuangu_sword", "Immortal · Pierces ward, +25% Art｜Dragon Domain");
+        zh.accept("tooltip.penglai.zhenlong_yuangu_sword.shift", "无视寂法体，神通伤+25%，三击剑气｜Shift+右键：龙渊金鳞域 (18s)");
+        en.accept("tooltip.penglai.zhenlong_yuangu_sword.shift", "Pierces Wushang ward, +25% Art dmg, 3-hit wave｜Shift+RC: Domain (18s).");
+
+        zh.accept("tooltip.penglai.wushang_bian_blade", "仙兵 · 破灵核双倍，命中回血｜技：瞬斩");
+        en.accept("tooltip.penglai.wushang_bian_blade", "Immortal · 2x vs cores, hit-heal｜Bian Dash");
+        zh.accept("tooltip.penglai.wushang_bian_blade.shift", "对活炼灵核2×伤害，命中回血｜Shift+右键：彼岸瞬斩 (12s)");
+        en.accept("tooltip.penglai.wushang_bian_blade.shift", "2x dmg to refining cores, heals on hit｜Shift+RC: Bian Dash (12s).");
+
+        zh.accept("tooltip.penglai.qingming_immortal_bell", "仙兵法宝 · 减伤12%缩冷却｜右键抗劫盾");
+        en.accept("tooltip.penglai.qingming_immortal_bell", "Immortal Relic · 12% DR, -15% CD｜RC Bell Ward");
+        zh.accept("tooltip.penglai.qingming_immortal_bell.shift", "副手/快捷栏常驻减伤12%、冷却-15%｜右键：镇魂盾抗劫雷35% (30s)");
+        en.accept("tooltip.penglai.qingming_immortal_bell.shift", "Passive 12% DR & -15% CD｜RC: Soul Bell blocks 35% tribulation (30s).");
+
+        zh.accept("tooltip.penglai.shenliu_branch_staff", "仙兵 · 永固，术法+25%增疗｜技：垂碧幕");
+        en.accept("tooltip.penglai.shenliu_branch_staff", "Immortal · Unbreakable, +25% Art/Heal｜Curtain");
+        zh.accept("tooltip.penglai.shenliu_branch_staff.shift", "永不损坏，术法+25%、治疗+30%｜Shift+右键：垂碧生机幕 (22s)");
+        en.accept("tooltip.penglai.shenliu_branch_staff.shift", "Unbreakable, +25% Art & +30% Heal｜Shift+RC: Verdant Curtain (22s).");
 
         zh.accept("tooltip.penglai.equip.accessory_slot", "置入副手或快捷栏 1~9 即生效");
         en.accept("tooltip.penglai.equip.accessory_slot", "Active in offhand or hotbar slots 1-9");

@@ -210,6 +210,30 @@ public final class PenglaiLanguageProvider extends LanguageProvider {
             add("notice.penglai.art.placeholder", "术法执行器未就绪");
             add("notice.penglai.alchemy.no_codex", "尚未研习《丹录》");
             add("notice.penglai.alchemy.placeholder", "丹道炉火已就绪（基础成功率 %s%%）");
+
+            add("tooltip.penglai.hold_shift", "[按住 Shift 查看详情]");
+            add("gui.penglai.arts.filter.all", "全部");
+            add("gui.penglai.arts.filter.daogong", "道宫");
+            add("gui.penglai.arts.filter.siji", "四极");
+            add("gui.penglai.arts.filter.hualong", "化龙");
+            add("gui.penglai.arts.filter.xiantai", "仙台");
+            add("gui.penglai.arts.filter_empty", "当前品阶暂无已习得术法");
+            add("gui.penglai.alchemy.cat.all", "全部");
+            add("gui.penglai.alchemy.cat.breakthrough", "破境");
+            add("gui.penglai.alchemy.cat.healing", "疗伤");
+            add("gui.penglai.alchemy.cat.combat", "攻伐");
+            add("gui.penglai.alchemy.cat.defense", "护道");
+            add("gui.penglai.alchemy.cat.sense", "灵识");
+            add("gui.penglai.alchemy.cat.misc", "奇效");
+            add("gui.penglai.alchemy.catalog_empty", "当前分类暂无丹方");
+            add("gui.penglai.alchemy.recipe_meta", "%s · 成丹修为 +%s");
+            add("gui.penglai.alchemy.recipe_reagents", "炼制材料：");
+            add("gui.penglai.alchemy.rare_refund", "（主药保底）");
+            add("tag.penglai.immortal_or_incomplete_saint", "仙药/残圣药");
+            add("tag.penglai.complete_immortal", "完整仙药");
+            add("tag.penglai.incomplete_immortal", "残损仙药");
+            add("tag.penglai.any_immortal", "任意仙药");
+            add("tag.penglai.any_spirit_herb", "任意灵药");
         } else {
             add("biome.penglai.mist_shallows", "Mist Shallows");
             add("biome.penglai.outer_bamboo_isle", "Bamboo Mist Isle");
@@ -384,6 +408,30 @@ public final class PenglaiLanguageProvider extends LanguageProvider {
             add("notice.penglai.art.placeholder", "Art executor unavailable");
             add("notice.penglai.alchemy.no_codex", "Alchemy Codex not learned");
             add("notice.penglai.alchemy.placeholder", "Alchemy ready (Base rate %s%%)");
+
+            add("tooltip.penglai.hold_shift", "[Hold Shift for details]");
+            add("gui.penglai.arts.filter.all", "All");
+            add("gui.penglai.arts.filter.daogong", "Palace");
+            add("gui.penglai.arts.filter.siji", "Poles");
+            add("gui.penglai.arts.filter.hualong", "Dragon");
+            add("gui.penglai.arts.filter.xiantai", "Immortal");
+            add("gui.penglai.arts.filter_empty", "No learned arts in this tier");
+            add("gui.penglai.alchemy.cat.all", "All");
+            add("gui.penglai.alchemy.cat.breakthrough", "Break");
+            add("gui.penglai.alchemy.cat.healing", "Heal");
+            add("gui.penglai.alchemy.cat.combat", "Combat");
+            add("gui.penglai.alchemy.cat.defense", "Guard");
+            add("gui.penglai.alchemy.cat.sense", "Sense");
+            add("gui.penglai.alchemy.cat.misc", "Misc");
+            add("gui.penglai.alchemy.catalog_empty", "No recipes in this category");
+            add("gui.penglai.alchemy.recipe_meta", "%s · Refine Exp +%s");
+            add("gui.penglai.alchemy.recipe_reagents", "Reagents:");
+            add("gui.penglai.alchemy.rare_refund", "(Primary Refund)");
+            add("tag.penglai.immortal_or_incomplete_saint", "Immortal / Incomplete Saint");
+            add("tag.penglai.complete_immortal", "Complete Immortal Herb");
+            add("tag.penglai.incomplete_immortal", "Incomplete Immortal Herb");
+            add("tag.penglai.any_immortal", "Any Immortal Herb");
+            add("tag.penglai.any_spirit_herb", "Any Spirit Herb");
         }
 
         BiConsumer<String, String> noop = (k, v) -> {};

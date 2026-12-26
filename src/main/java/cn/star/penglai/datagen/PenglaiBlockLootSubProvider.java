@@ -12,6 +12,7 @@ import cn.star.penglai.block.timber.PenglaiTimberBlocks;
 import cn.star.penglai.farm.PenglaiFarmBlocks;
 import cn.star.penglai.formation.PenglaiFormationBlocks;
 import cn.star.penglai.herb.PenglaiHerbBlocks;
+import cn.star.penglai.herb.PenglaiHerbItems;
 import cn.star.penglai.item.spirit.PenglaiSpiritItems;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
@@ -21,10 +22,13 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.storage.loot.LootPool;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.entries.LootItem;
 import net.minecraft.world.level.storage.loot.functions.ApplyBonusCount;
 import net.minecraft.world.level.storage.loot.functions.SetItemCountFunction;
+import net.minecraft.world.level.storage.loot.predicates.LootItemRandomChanceCondition;
+import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
 import net.minecraft.world.level.storage.loot.providers.number.UniformGenerator;
 import net.neoforged.neoforge.registries.DeferredBlock;
 
@@ -119,9 +123,12 @@ public final class PenglaiBlockLootSubProvider extends BlockLootSubProvider {
         add(PenglaiOreBlocks.DEEPSLATE_SPIRIT_STONE_ORE.get(),
                 b -> createOreDrop(b, PenglaiSpiritItems.SPIRIT_STONE.get()));
         add(PenglaiOreBlocks.PENGLAI_SPIRIT_STONE_ORE.get(),
-                b -> createRichOreDrop(b, PenglaiSpiritItems.SPIRIT_STONE.get(), 2.0F, 3.0F, fortune));
+                b -> createRichOreDropWithBonusHerbs(b, PenglaiSpiritItems.SPIRIT_STONE.get(), 2.0F, 3.0F, fortune,
+                        PenglaiHerbItems.JADE_VEIN_FUNGUS.get()));
         add(PenglaiOreBlocks.JADE_SPIRIT_STONE_ORE.get(),
-                b -> createRichOreDrop(b, PenglaiSpiritItems.SPIRIT_STONE.get(), 3.0F, 4.0F, fortune));
+                b -> createRichOreDropWithBonusHerbs(b, PenglaiSpiritItems.SPIRIT_STONE.get(), 3.0F, 4.0F, fortune,
+                        PenglaiHerbItems.JADE_VEIN_FUNGUS.get(),
+                        PenglaiHerbItems.PURPLE_THUNDER_DENDROBIUM.get()));
         dropSelf(PenglaiOreBlocks.SPIRIT_STONE_BLOCK.get());
 
         for (DeferredBlock<? extends Block> herb : PenglaiHerbBlocks.allBlocks()) {
@@ -142,9 +149,10 @@ public final class PenglaiBlockLootSubProvider extends BlockLootSubProvider {
         }
     }
 
-    private LootTable.Builder createRichOreDrop(Block block, Item item, float min, float max,
-                                                net.minecraft.core.Holder<Enchantment> fortune) {
-        return createSilkTouchDispatchTable(
+    private LootTable.Builder createRichOreDropWithBonusHerbs(Block block, Item item, float min, float max,
+                                                              net.minecraft.core.Holder<Enchantment> fortune,
+                                                              Item... companionHerbs) {
+        LootTable.Builder builder = createSilkTouchDispatchTable(
                 block,
                 applyExplosionDecay(
                         block,
@@ -153,6 +161,14 @@ public final class PenglaiBlockLootSubProvider extends BlockLootSubProvider {
                                 .apply(ApplyBonusCount.addOreBonusCount(fortune))
                 )
         );
+        for (Item herb : companionHerbs) {
+            builder.withPool(LootPool.lootPool()
+                    .setRolls(ConstantValue.exactly(1.0F))
+                    .when(doesNotHaveSilkTouch())
+                    .when(LootItemRandomChanceCondition.randomChance(0.10F))
+                    .add(LootItem.lootTableItem(herb)));
+        }
+        return builder;
     }
 
     @Override

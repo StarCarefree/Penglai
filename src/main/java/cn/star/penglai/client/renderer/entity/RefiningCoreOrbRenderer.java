@@ -2,33 +2,32 @@ package cn.star.penglai.client.renderer.entity;
 
 import cn.star.penglai.Penglai;
 import cn.star.penglai.client.renderer.ClientRenderCaches;
+import cn.star.penglai.client.renderer.art.ArtGeometryHelper;
+import cn.star.penglai.client.renderer.vfx.PenglaiVfxRenderTypes;
+import cn.star.penglai.client.renderer.vfx.PenglaiVfxTextures;
+import cn.star.penglai.client.renderer.vfx.ShaderPassDetector;
 import cn.star.penglai.combat.refining.RefiningCoreOrbEntity;
 import cn.star.penglai.combat.refining.RefiningState;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
 import software.bernie.geckolib.cache.GeckoLibCache;
 import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
+import software.bernie.geckolib.util.Color;
 
 public final class RefiningCoreOrbRenderer extends EntityRenderer<RefiningCoreOrbEntity> {
     private static final ResourceLocation ORB_GEO = Penglai.id("geo/entity/effect/refining_core_orb.geo.json");
     private static final ResourceLocation ORB_TEX = Penglai.id("textures/entity/effect/refining_core_orb.png");
     private static final ResourceLocation ORB_ANIM = Penglai.id("animations/entity/effect/refining_core_orb.animation.json");
-    private static final ResourceLocation GLOW_TEX = Penglai.id("textures/entity/space_rift_glow.png");
-    private static final ThreadLocal<Vector3f> NORMAL_SCRATCH = ThreadLocal.withInitial(Vector3f::new);
     private static volatile int cachedGeneration = -1;
     private static volatile boolean hasGeoAssets = false;
 
@@ -56,9 +55,13 @@ public final class RefiningCoreOrbRenderer extends EntityRenderer<RefiningCoreOr
                 && GeckoLibCache.getBakedAnimations().containsKey(ORB_ANIM);
     }
 
+    private static float computeSmoothAlpha(RefiningCoreOrbEntity entity, float partialTick) {
+        return ArtGeometryHelper.smoothstep(0.0F, 8.0F, entity.tickCount + partialTick);
+    }
+
     private GeoEntityRenderer<RefiningCoreOrbEntity> getOrCreateGeoDelegate() {
         if (geoDelegate == null) {
-            geoDelegate = new GeoEntityRenderer<>(context, new GeoModel<>() {
+            geoDelegate = new GeoEntityRenderer<>(context, new GeoModel<RefiningCoreOrbEntity>() {
                 @Override
                 public ResourceLocation getModelResource(RefiningCoreOrbEntity animatable) {
                     return ORB_GEO;
@@ -76,9 +79,15 @@ public final class RefiningCoreOrbRenderer extends EntityRenderer<RefiningCoreOr
 
                 @Override
                 public RenderType getRenderType(RefiningCoreOrbEntity animatable, ResourceLocation texture) {
-                    return ClientRenderCaches.translucentEmissive(texture);
+                    return PenglaiVfxRenderTypes.sculptTranslucent(texture);
                 }
-            });
+            }) {
+                @Override
+                public Color getRenderColor(RefiningCoreOrbEntity animatable, float partialTick, int packedLight) {
+                    float alpha = computeSmoothAlpha(animatable, partialTick);
+                    return Color.ofRGBA(1.0F, 1.0F, 1.0F, Mth.clamp(alpha, 0.0F, 1.0F));
+                }
+            };
         }
         return geoDelegate;
     }
@@ -90,7 +99,7 @@ public final class RefiningCoreOrbRenderer extends EntityRenderer<RefiningCoreOr
 
     @Override
     public ResourceLocation getTextureLocation(RefiningCoreOrbEntity entity) {
-        return isGeoReady() ? ORB_TEX : GLOW_TEX;
+        return isGeoReady() ? ORB_TEX : PenglaiVfxTextures.radialAura();
     }
 
     @Override
@@ -100,50 +109,48 @@ public final class RefiningCoreOrbRenderer extends EntityRenderer<RefiningCoreOr
                        PoseStack poseStack,
                        MultiBufferSource bufferSource,
                        int packedLight) {
-        if (isGeoReady()) {
-            getOrCreateGeoDelegate().render(entity, entityYaw, partialTick, poseStack, bufferSource, LightTexture.FULL_BRIGHT);
+        if (ShaderPassDetector.isShadowPass()) {
             return;
         }
+        if (isGeoReady()) {
+            getOrCreateGeoDelegate().render(entity, entityYaw, partialTick, poseStack, bufferSource, LightTexture.FULL_BRIGHT);
+        }
+
         RefiningState.Style style = entity.getStyle();
-        int r, g, b;
+        int primary, accent;
         switch (style) {
             case LOTUS_BUD -> {
-                r = 255; g = 112; b = 148;
+                primary = 0xFF7FA6;
+                accent = 0xFFF0F5;
             }
             case WILLOW_COCOON -> {
-                r = 104; g = 242; b = 178;
+                primary = 0x6BF0B4;
+                accent = 0xEEFFF7;
             }
             default -> {
-                r = 255; g = 208; b = 96;
+                primary = 0xFFD060;
+                accent = 0xFFF9E6;
             }
         }
         float age = entity.tickCount + partialTick;
-        float pulse = 0.38F + 0.06F * Mth.sin(age * 0.25F);
+        float alphaMul = computeSmoothAlpha(entity, partialTick);
+        float pulse = 0.48F + 0.10F * Mth.sin(age * 0.28F);
 
-        VertexConsumer consumer = bufferSource.getBuffer(ClientRenderCaches.translucentEmissive(GLOW_TEX));
         poseStack.pushPose();
-        poseStack.translate(0.0F, 0.36F, 0.0F);
-        poseStack.mulPose(this.entityRenderDispatcher.cameraOrientation());
-        poseStack.mulPose(Axis.ZP.rotationDegrees(age * 3.5F));
-        PoseStack.Pose pose = poseStack.last();
-        Matrix4f m = pose.pose();
-        Vector3f n = pose.transformNormal(0.0F, 1.0F, 0.0F, NORMAL_SCRATCH.get());
-        float nx = n.x, ny = n.y, nz = n.z;
-        vtx(consumer, m, -pulse, -pulse, 0.0F, 0.0F, 1.0F, r, g, b, 235, nx, ny, nz);
-        vtx(consumer, m, pulse, -pulse, 0.0F, 1.0F, 1.0F, r, g, b, 235, nx, ny, nz);
-        vtx(consumer, m, pulse, pulse, 0.0F, 1.0F, 0.0F, r, g, b, 235, nx, ny, nz);
-        vtx(consumer, m, -pulse, pulse, 0.0F, 0.0F, 0.0F, r, g, b, 235, nx, ny, nz);
+        poseStack.translate(0.0F, 0.42F, 0.0F);
+        // 外围脉动指示环放大至 0.78F 并叠暖金白炽核，清晰标定破阵弱点
+        VertexConsumer rib = bufferSource.getBuffer(PenglaiVfxRenderTypes.additiveGlow(PenglaiVfxTextures.energyRibbonTile()));
+        poseStack.pushPose();
+        poseStack.last().pose().rotateY(age * 0.08F).rotateX(0.35F);
+        ArtGeometryHelper.drawFeatheredRing(rib, poseStack.last(), 0.78F + 0.10F * Mth.sin(age * 0.26F), 0.15F, 0.0F, 22, primary, accent, (int) (215 * alphaMul), age * 0.08F);
         poseStack.popPose();
-    }
 
-    private static void vtx(VertexConsumer consumer, Matrix4f m,
-                            float x, float y, float z, float u, float v, int r, int g, int b, int a,
-                            float nx, float ny, float nz) {
-        consumer.addVertex(m, x, y, z)
-                .setColor(r, g, b, a)
-                .setUv(u, v)
-                .setOverlay(OverlayTexture.NO_OVERLAY)
-                .setLight(LightTexture.FULL_BRIGHT)
-                .setNormal(nx, ny, nz);
+        poseStack.pushPose();
+        poseStack.last().pose().rotate(this.entityRenderDispatcher.cameraOrientation());
+        VertexConsumer aura = bufferSource.getBuffer(PenglaiVfxRenderTypes.additiveGlow(PenglaiVfxTextures.radialAura()));
+        ArtGeometryHelper.drawBillboardQuad(aura, poseStack.last(), pulse * 2.55F, pulse * 2.55F, primary, (int) (170 * alphaMul));
+        ArtGeometryHelper.drawBillboardQuad(aura, poseStack.last(), pulse * 1.25F, pulse * 1.25F, 0xFFF9E6, (int) (235 * alphaMul));
+        poseStack.popPose();
+        poseStack.popPose();
     }
 }

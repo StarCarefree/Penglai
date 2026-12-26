@@ -63,6 +63,11 @@ public final class PenglaiNetwork {
                 CultivationNoticePayload.STREAM_CODEC,
                 PenglaiNetwork::handleNotice
         );
+        registrar.playToClient(
+                S2CVfxBurstPayload.TYPE,
+                S2CVfxBurstPayload.STREAM_CODEC,
+                S2CVfxBurstPayload::handleClient
+        );
 
         registrar.playToServer(
                 AttemptBreakthroughPayload.TYPE,

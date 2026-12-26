@@ -130,5 +130,8 @@ public class SaintSummonIncenseItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("tooltip.penglai.saint_summon_incense").withStyle(ChatFormatting.GOLD));
+        if (flag.hasShiftDown()) {
+            tooltip.add(Component.translatable("tooltip.penglai.saint_summon_incense.detail").withStyle(ChatFormatting.DARK_GRAY));
+        }
     }
 }

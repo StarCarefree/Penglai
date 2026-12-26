@@ -1,6 +1,7 @@
 package cn.star.penglai.art;
 
 import cn.star.penglai.Penglai;
+import cn.star.penglai.alchemy.AlchemyBuffData;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -48,7 +49,69 @@ public final class ArtDamageHelper {
             "zhenlong_boss", "zhenlong_dragon_form", "shenliu_shengyao"
     );
 
+    private static final Set<String> FIRE_THUNDER_ARTS = Set.of(
+            "yulei_shu", "shenhuo_jue", "liuhuo_fu", "zidian_shan", "chiyan_huan", "leiyin_gu",
+            "lihuo_fenkong", "wulei_zhengfa", "chiyan_liuxing", "zidian_kuanglan", "jinwu_huayi", "bingpo_yinlei",
+            "jiuxiao_thunder", "fenglei_wanli", "chidi_qianli", "yunxing_zhuishi", "jinwu_hengkong"
+    );
+
+    private static final Set<String> WATER_ICE_WIND_ARTS = Set.of(
+            "luoshui_fu", "qingfeng_ren", "xuanbing_ci", "yufeng_bu", "hanwu_yin", "bihai_bo", "bingxin_jue",
+            "xuanbing_fengchuan", "kuangfeng_longjuan", "bihai_chaosheng", "bingpo_yinlei",
+            "canghai_futian", "fenglei_wanli", "jiyuan_bingfeng", "xuanming_chaoxi", "kunlun_yuxue"
+    );
+
+    private static final ThreadLocal<ResourceLocation> CURRENT_ART_ID = new ThreadLocal<>();
+
     private ArtDamageHelper() {
+    }
+
+    public static ResourceLocation currentArtId() {
+        return CURRENT_ART_ID.get();
+    }
+
+    public static ResourceLocation pushCurrentArt(ResourceLocation artId) {
+        ResourceLocation prev = CURRENT_ART_ID.get();
+        if (artId != null) {
+            CURRENT_ART_ID.set(artId);
+        } else {
+            CURRENT_ART_ID.remove();
+        }
+        return prev;
+    }
+
+    public static void popCurrentArt(ResourceLocation previous) {
+        if (previous != null) {
+            CURRENT_ART_ID.set(previous);
+        } else {
+            CURRENT_ART_ID.remove();
+        }
+    }
+
+    private static float getElementalPillMultiplier(ServerPlayer caster, ResourceLocation artId) {
+        if (artId == null) {
+            return 1.0F;
+        }
+        String path = artId.getPath();
+        boolean fireThunder = FIRE_THUNDER_ARTS.contains(path);
+        boolean waterIceWind = WATER_ICE_WIND_ARTS.contains(path);
+        if (!fireThunder && !waterIceWind) {
+            VfxArchetype arch = ArtVfxProfiles.get(artId).archetype();
+            fireThunder = arch == VfxArchetype.PHOENIX_FLAME_WINGS
+                    || arch == VfxArchetype.LIGHTNING_FRACTAL_BOLT
+                    || arch == VfxArchetype.TRIBULATION_STORM_DOME;
+            waterIceWind = arch == VfxArchetype.FROST_LOTUS_CRYSTAL
+                    || arch == VfxArchetype.CANGHAI_TIDAL_CURTAIN
+                    || arch == VfxArchetype.GALE_SPIRAL_VORTEX;
+        }
+        float mult = 1.0F;
+        if (fireThunder) {
+            mult *= AlchemyBuffData.getFireThunderArtMultiplier(caster);
+        }
+        if (waterIceWind) {
+            mult *= AlchemyBuffData.getWaterIceWindArtMultiplier(caster);
+        }
+        return mult;
     }
 
     public static float getPlayerTotalAttack(ServerPlayer player) {
@@ -120,16 +183,24 @@ public final class ArtDamageHelper {
     }
 
     public static boolean dealMagicDamage(ServerPlayer caster, LivingEntity target, float amount, boolean halfArmor) {
+        return dealMagicDamage(caster, target, amount, halfArmor, CURRENT_ART_ID.get());
+    }
+
+    public static boolean dealMagicDamage(ServerPlayer caster, LivingEntity target, float amount, boolean halfArmor, ResourceLocation artId) {
         if (target == null || !target.isAlive() || isFriendlyTarget(caster, target)) {
             return false;
         }
         ServerLevel level = caster.serverLevel();
-        float scaled = amount * getPlayerSpellScale(caster);
+        float scaled = amount * getPlayerSpellScale(caster) * getElementalPillMultiplier(caster, artId);
         if (halfArmor) {
             scaled *= armorPenCompensation(target, 0.5F);
         }
         DamageSource source = level.damageSources().source(DamageTypes.INDIRECT_MAGIC, caster, caster);
-        return target.hurt(source, Math.max(0.5F, scaled));
+        boolean hit = target.hurt(source, Math.max(0.5F, scaled));
+        if (hit) {
+            AlchemyBuffData.onArtHit(caster, target);
+        }
+        return hit;
     }
 
     public static boolean dealWeaponArtDamage(ServerPlayer caster, LivingEntity target, float amount) {
@@ -138,7 +209,7 @@ public final class ArtDamageHelper {
         }
         ServerLevel level = caster.serverLevel();
         target.getPersistentData().putLong(TAG_SIJI_HIT_TICK, level.getGameTime());
-        float scaled = amount;
+        float scaled = amount * AlchemyBuffData.getWeaponArtDamageMultiplier(caster);
         ArtPlayerState state = PenglaiArtEntities.getState(caster);
         if (state.critWindowTicks() > 0) {
             scaled *= 1.75F;
@@ -154,10 +225,14 @@ public final class ArtDamageHelper {
             return false;
         }
         ServerLevel level = caster.serverLevel();
-        float scaled = amount * getPlayerSpellScale(caster);
+        float scaled = amount * getPlayerSpellScale(caster) * getElementalPillMultiplier(caster, CURRENT_ART_ID.get());
         // 概念仙术走 SONIC_BOOM 无视护甲与常规法免，可穿透无殇寂法体
         DamageSource source = level.damageSources().source(DamageTypes.SONIC_BOOM, caster, caster);
-        return target.hurt(source, Math.max(1.0F, scaled));
+        boolean hit = target.hurt(source, Math.max(1.0F, scaled));
+        if (hit) {
+            AlchemyBuffData.onArtHit(caster, target);
+        }
+        return hit;
     }
 
     public static boolean applyStun(LivingEntity target, int normalTicks, int bossTicks, int bossImmuneTicks) {

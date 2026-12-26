@@ -2,6 +2,7 @@ package cn.star.penglai.client;
 
 import cn.star.penglai.Penglai;
 import cn.star.penglai.alchemy.PenglaiAlchemyEntities;
+import cn.star.penglai.art.ArtEffectEntity;
 import cn.star.penglai.block.flora.PenglaiFloraBlocks;
 import cn.star.penglai.block.jade.PenglaiJadeBlocks;
 import cn.star.penglai.block.nature.PenglaiNatureBlocks;
@@ -10,6 +11,9 @@ import cn.star.penglai.block.rustic.PenglaiRusticBlocks;
 import cn.star.penglai.block.slate.PenglaiSlateBlocks;
 import cn.star.penglai.block.tile.PenglaiTileBlocks;
 import cn.star.penglai.block.timber.PenglaiTimberBlocks;
+import cn.star.penglai.client.particle.PenglaiClientVfxEmitter;
+import cn.star.penglai.client.particle.PenglaiParticleBudget;
+import cn.star.penglai.client.particle.PenglaiParticleRegistration;
 import cn.star.penglai.client.renderer.ClientRenderCaches;
 import cn.star.penglai.client.renderer.HerbBlockRenderer;
 import cn.star.penglai.client.renderer.PenglaiDimensionEffects;
@@ -23,14 +27,21 @@ import cn.star.penglai.client.renderer.equipment.PenglaiEquipmentClientModels;
 import cn.star.penglai.client.renderer.item.SpaceCompassClientProperties;
 import cn.star.penglai.client.renderer.tribulation.PenglaiTribulationClient;
 import cn.star.penglai.client.ui.PenglaiHudOverlay;
+import cn.star.penglai.combat.refining.RefiningCageEntity;
+import cn.star.penglai.combat.refining.RefiningState;
 import cn.star.penglai.cultivation.CultivationData;
 import cn.star.penglai.equipment.EquipmentClientRenderBridge;
 import cn.star.penglai.farm.PenglaiFarmBlocks;
+import cn.star.penglai.formation.FormationCoreBlockEntity;
+import cn.star.penglai.formation.FormationType;
 import cn.star.penglai.formation.PenglaiFormationBlocks;
 import cn.star.penglai.herb.PenglaiHerbBlockEntities;
 import cn.star.penglai.herb.PenglaiHerbBlocks;
 import cn.star.penglai.network.PenglaiNetwork;
 import cn.star.penglai.rift.PenglaiRiftEntities;
+import cn.star.penglai.tribulation.TribulationLightningEntity;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
@@ -60,6 +71,101 @@ public final class PenglaiClient {
         modEventBus.addListener(PenglaiEquipmentClientModels::onModifyBakingResult);
         modEventBus.addListener(PenglaiKeybinds::register);
         modEventBus.addListener(PenglaiHudOverlay::registerGuiLayers);
+        modEventBus.addListener(PenglaiParticleRegistration::onRegisterParticleProviders);
+
+        PenglaiClientVfxEmitter.registerClientHandlers();
+        ArtEffectEntity.setClientTickHook(entity -> {
+            if (entity.level() instanceof ClientLevel clientLevel) {
+                String effectKind = entity.getEffectKind();
+                String key = switch (effectKind) {
+                    case "xinghe_sword" -> "FALLING_STAR_SWORD";
+                    case "lihuo_trail" -> "LIHUO_TRAIL";
+                    case "shenhuo_plume" -> "SHENHUO_PLUME";
+                    case "xushen_chain" -> "XUSHEN_CHAIN";
+                    default -> entity.getArchetype().name();
+                };
+                PenglaiClientVfxEmitter.emitForArchetype(
+                        clientLevel,
+                        key,
+                        entity.position(),
+                        entity.getTargetPos(),
+                        entity.getRadius(),
+                        entity.getLength(),
+                        entity.getColorHex() & 0x00FFFFFF,
+                        entity.getSecondaryColorHex() & 0x00FFFFFF,
+                        entity.getTierOrdinal(),
+                        entity.getProgress(0.0F),
+                        entity.tickCount,
+                        entity.getVfxSeed()
+                );
+            }
+        });
+        TribulationLightningEntity.setClientTickHook(entity -> {
+            if (entity.level() instanceof ClientLevel clientLevel) {
+                boolean warning = entity.isWarning();
+                boolean enhanced = entity.getWaveIndex() >= 6;
+                float progress = (float) entity.tickCount / Math.max(1, entity.getDurationTicks());
+                int primary = enhanced ? 0xD69EFF : 0xB888FF;
+                int secondary = enhanced ? 0x7A44B8 : 0x5B3B85;
+                PenglaiClientVfxEmitter.emitTribulationStrike(
+                        clientLevel,
+                        entity.getX(),
+                        entity.getY(),
+                        entity.getZ(),
+                        entity.getEffectRadius(),
+                        primary,
+                        secondary,
+                        warning,
+                        enhanced,
+                        entity.tickCount,
+                        progress
+                );
+            }
+        });
+        RefiningCageEntity.setClientTickHook(entity -> {
+            if (entity.level() instanceof ClientLevel clientLevel) {
+                RefiningState.Style style = entity.getStyle();
+                int phase = entity.getPhaseId();
+                int primary = switch (style) {
+                    case LOTUS_BUD -> 0x6ADDBB;
+                    case WILLOW_COCOON -> 0x8CE08A;
+                    default -> 0xF59F42;
+                };
+                int secondary = switch (style) {
+                    case LOTUS_BUD -> 0x2F7E72;
+                    case WILLOW_COCOON -> 0x3A6E44;
+                    default -> 0xA8421C;
+                };
+                PenglaiClientVfxEmitter.emitRefiningAmbient(
+                        clientLevel,
+                        entity.getX(),
+                        entity.getY(),
+                        entity.getZ(),
+                        2.15F,
+                        primary,
+                        secondary,
+                        entity.tickCount,
+                        phase
+                );
+            }
+        });
+        FormationCoreBlockEntity.setClientTickHook(be -> {
+            if (be.getLevel() instanceof ClientLevel clientLevel && be.formationType() != null) {
+                FormationType type = be.formationType();
+                BlockPos pos = be.getBlockPos();
+                PenglaiClientVfxEmitter.emitFormationAmbient(
+                        clientLevel,
+                        pos.getX() + 0.5,
+                        pos.getY() + 0.15,
+                        pos.getZ() + 0.5,
+                        Math.max(1.8F, type.radius() * 0.52F),
+                        type.colorRgb(),
+                        0x3E8A7E,
+                        type.pillarOffsets(),
+                        be.getClientTickCount()
+                );
+            }
+        });
 
         NeoForge.EVENT_BUS.addListener(PenglaiKeybinds::onClientTickPost);
         NeoForge.EVENT_BUS.addListener(PenglaiClientState::onClientTickPost);
@@ -68,7 +174,12 @@ public final class PenglaiClient {
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
             PenglaiClientState.clearForDisconnect();
             ClientRenderCaches.onWorldUnload();
+            PenglaiParticleBudget.onWorldUnload();
         });
+
+        if (Boolean.getBoolean("penglai.dynamicQa")) {
+            cn.star.penglai.client.qa.PenglaiDynamicVisualHarness.install();
+        }
 
         PenglaiNetwork.setClientHandler(new PenglaiNetwork.ClientPayloadHandler() {
             @Override

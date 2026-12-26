@@ -189,19 +189,11 @@ public class SpiritWeaponItem extends Item implements GeoItem {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable(tooltipKey).withStyle(ChatFormatting.GRAY));
-        if (skillKey != null) {
-            tooltip.add(Component.translatable("tooltip.penglai.equip.imprint_hint").withStyle(ChatFormatting.DARK_AQUA));
+        if (flag.hasShiftDown()) {
+            tooltip.add(Component.translatable(tooltipKey + ".shift").withStyle(ChatFormatting.DARK_AQUA));
         } else {
-            tooltip.add(Component.translatable("tooltip.penglai.equip.imprint_simple").withStyle(ChatFormatting.DARK_AQUA));
-        }
-        if (WeaponArtBridge.hasWeaponArt(stack)) {
-            ResourceLocation artId = WeaponArtBridge.getWeaponArtId(stack);
-            if (artId != null) {
-                tooltip.add(Component.translatable("tooltip.penglai.equip.imprinted_art",
-                        Component.translatable("art.penglai." + artId.getPath())).withStyle(ChatFormatting.GOLD));
-            } else {
-                tooltip.add(Component.translatable("tooltip.penglai.equip.imprinted_generic").withStyle(ChatFormatting.GOLD));
-            }
+            tooltip.add(Component.translatableWithFallback("tooltip.penglai.hold_shift", "[按住 Shift 查看详情]")
+                    .withStyle(ChatFormatting.DARK_GRAY));
         }
     }
 }

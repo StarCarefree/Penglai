@@ -1,11 +1,13 @@
 package cn.star.penglai.combat.refining;
 
+import cn.star.penglai.alchemy.AlchemyBuffData;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -97,9 +99,10 @@ public final class RefiningCoreOrbEntity extends LivingEntity implements GeoEnti
 
     private void updateOrbitPos(float time) {
         float angle = baseAngle + time * 0.085F;
-        double x = orbitCenter.x + Math.cos(angle) * RefiningState.ORB_ORBIT_RADIUS;
-        double z = orbitCenter.z + Math.sin(angle) * RefiningState.ORB_ORBIT_RADIUS;
-        double y = orbitCenter.y + 1.15 + Math.sin(time * 0.14F + baseAngle) * 0.25;
+        double orbitR = Math.max(2.35, RefiningState.ORB_ORBIT_RADIUS);
+        double x = orbitCenter.x + Math.cos(angle) * orbitR;
+        double z = orbitCenter.z + Math.sin(angle) * orbitR;
+        double y = orbitCenter.y + 1.55 + Math.sin(time * 0.14F + baseAngle) * 0.25;
         this.setPos(x, y, z);
     }
 
@@ -108,7 +111,14 @@ public final class RefiningCoreOrbEntity extends LivingEntity implements GeoEnti
         super.tick();
         if (!this.level().isClientSide) {
             lifeTicks++;
-            if (ownerPlayerId != null && RefiningManager.isPlayerInActivePrison(ownerPlayerId)) {
+            boolean qaDummy = this.getTags().contains("penglai_qa_dummy");
+            if (qaDummy) {
+                if (orbitCenter.lengthSqr() < 1.0E-4) {
+                    orbitCenter = this.position();
+                    baseAngle = getOrbitIndex() * (Mth.TWO_PI / 3.0F);
+                }
+                updateOrbitPos(lifeTicks);
+            } else if (ownerPlayerId != null && RefiningManager.isPlayerInActivePrison(ownerPlayerId)) {
                 updateOrbitPos(lifeTicks);
             } else {
                 discard();
@@ -128,6 +138,9 @@ public final class RefiningCoreOrbEntity extends LivingEntity implements GeoEnti
         float effectiveAmount = amount;
         if (source.getEntity() instanceof net.minecraft.world.entity.player.Player player) {
             effectiveAmount *= (float) cn.star.penglai.equipment.AccessoryLookup.getRefiningCoreDamageMultiplier(player);
+            if (player instanceof ServerPlayer sp) {
+                effectiveAmount *= AlchemyBuffData.getShieldOrCoreDamageMultiplier(sp);
+            }
         }
         // 炼炉灵核无视护甲与击退，任何攻击均可 100% 稳定削减
         float remaining = this.getHealth() - effectiveAmount;

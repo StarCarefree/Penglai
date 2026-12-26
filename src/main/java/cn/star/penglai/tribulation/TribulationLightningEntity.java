@@ -16,6 +16,17 @@ import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 public class TribulationLightningEntity extends Entity implements GeoEntity {
+    @FunctionalInterface
+    public interface ClientTickHook {
+        void onClientTick(TribulationLightningEntity entity);
+    }
+
+    private static volatile ClientTickHook clientTickHook;
+
+    public static void setClientTickHook(ClientTickHook hook) {
+        clientTickHook = hook;
+    }
+
     private static final RawAnimation ANIM_APPEAR_LOOP = RawAnimation.begin()
             .thenPlay("animation.fx_tribulation_zixiao_pillar.appear")
             .thenLoop("animation.fx_tribulation_zixiao_pillar.loop");
@@ -74,7 +85,12 @@ public class TribulationLightningEntity extends Entity implements GeoEntity {
     @Override
     public void tick() {
         super.tick();
-        if (!this.level().isClientSide && this.tickCount >= getDurationTicks()) {
+        if (this.level().isClientSide) {
+            ClientTickHook hook = clientTickHook;
+            if (hook != null) {
+                hook.onClientTick(this);
+            }
+        } else if (this.tickCount >= getDurationTicks()) {
             this.discard();
         }
     }

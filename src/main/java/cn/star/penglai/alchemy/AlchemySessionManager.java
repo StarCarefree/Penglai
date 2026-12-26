@@ -183,9 +183,10 @@ public final class AlchemySessionManager {
             giveOrDrop(player, new ItemStack(PenglaiPillItems.ALCHEMY_SPIRIT_ASH.get(), ashCount));
 
             boolean refundedRare = false;
+            float refundChance = AlchemyBuffData.getRarePrimaryRefundChance(player);
             for (ItemStack consumed : session.consumedStacks) {
                 if (session.recipe.isRarePrimary(consumed.getItem())) {
-                    if (session.level.random.nextFloat() < 0.50F) {
+                    if (session.level.random.nextFloat() < refundChance) {
                         giveOrDrop(player, consumed.copyWithCount(1));
                         refundedRare = true;
                     }

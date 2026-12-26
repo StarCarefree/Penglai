@@ -1,268 +1,141 @@
 package cn.star.penglai.client.renderer.tribulation;
 
-import cn.star.penglai.Penglai;
-import cn.star.penglai.client.renderer.ClientRenderCaches;
-import cn.star.penglai.client.renderer.RenderTrigCache;
+import cn.star.penglai.client.renderer.art.ArtGeometryHelper;
+import cn.star.penglai.client.renderer.vfx.PenglaiVfxRenderTypes;
+import cn.star.penglai.client.renderer.vfx.PenglaiVfxTextures;
+import cn.star.penglai.client.renderer.vfx.ShaderPassDetector;
 import cn.star.penglai.tribulation.TribulationLightningEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
-import software.bernie.geckolib.cache.GeckoLibCache;
-import software.bernie.geckolib.model.GeoModel;
-import software.bernie.geckolib.renderer.GeoEntityRenderer;
 
 public final class TribulationLightningRenderer extends EntityRenderer<TribulationLightningEntity> {
-    private static final ResourceLocation PILLAR_GEO = Penglai.id("geo/entity/effect/fx_tribulation_zixiao_pillar.geo.json");
-    private static final ResourceLocation PILLAR_TEX = Penglai.id("textures/entity/effect/fx_tribulation_zixiao_pillar.png");
-    private static final ResourceLocation PILLAR_ANIM = Penglai.id("animations/entity/effect/fx_tribulation_zixiao_pillar.animation.json");
-    // 复用既有柔光贴图并居中取样，确保无外部资产依赖也可高雅渲染
-    private static final ResourceLocation GLOW_TEX = Penglai.id("textures/entity/space_rift_glow.png");
-    private static final int SEGMENTS = 24;
-    private static final int PILLAR_SIDES = 8;
-    private static final RenderTrigCache.UnitCircle RING_CIRCLE = RenderTrigCache.circle(SEGMENTS);
-    private static final RenderTrigCache.UnitCircle PILLAR_CIRCLE = RenderTrigCache.circle(PILLAR_SIDES);
-    private static final ThreadLocal<Vector3f> NORMAL_SCRATCH = ThreadLocal.withInitial(Vector3f::new);
-    private static volatile int cachedGeneration = -1;
-    private static volatile boolean hasPillarGeoAssets = false;
-
-    private final EntityRendererProvider.Context context;
-    private @Nullable GeoEntityRenderer<TribulationLightningEntity> geoDelegate;
 
     public TribulationLightningRenderer(EntityRendererProvider.Context context) {
         super(context);
-        this.context = context;
         this.shadowRadius = 0.0F;
         this.shadowStrength = 0.0F;
     }
 
-    private boolean isPillarGeoReady() {
-        int gen = ClientRenderCaches.resourceGeneration();
-        if (cachedGeneration != gen) {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc == null || mc.getResourceManager() == null) {
-                return false;
-            }
-            hasPillarGeoAssets = mc.getResourceManager().getResource(PILLAR_TEX).isPresent();
-            cachedGeneration = gen;
-        }
-        return hasPillarGeoAssets
-                && GeckoLibCache.getBakedModels().containsKey(PILLAR_GEO)
-                && GeckoLibCache.getBakedAnimations().containsKey(PILLAR_ANIM);
-    }
-
-    private GeoEntityRenderer<TribulationLightningEntity> getOrCreateGeoDelegate() {
-        if (geoDelegate == null) {
-            geoDelegate = new GeoEntityRenderer<>(context, new GeoModel<TribulationLightningEntity>() {
-                @Override
-                public ResourceLocation getModelResource(TribulationLightningEntity animatable) {
-                    return PILLAR_GEO;
-                }
-
-                @Override
-                public ResourceLocation getTextureResource(TribulationLightningEntity animatable) {
-                    return PILLAR_TEX;
-                }
-
-                @Override
-                public ResourceLocation getAnimationResource(TribulationLightningEntity animatable) {
-                    return PILLAR_ANIM;
-                }
-
-                @Override
-                public RenderType getRenderType(TribulationLightningEntity animatable, ResourceLocation texture) {
-                    return ClientRenderCaches.translucentEmissive(texture);
-                }
-            }) {
-                @Override
-                protected void applyRotations(TribulationLightningEntity animatable, PoseStack poseStack,
-                                              float ageInTicks, float rotationYaw, float partialTick, float nativeScale) {
-                }
-            };
-        }
-        return geoDelegate;
-    }
-
     public static void clearGeoCache() {
-        cachedGeneration = -1;
-        hasPillarGeoAssets = false;
     }
 
     @Override
     public ResourceLocation getTextureLocation(TribulationLightningEntity entity) {
-        return isPillarGeoReady() && !entity.isWarning() ? PILLAR_TEX : GLOW_TEX;
+        return PenglaiVfxTextures.radialAura();
     }
 
     @Override
     public void render(TribulationLightningEntity entity, float entityYaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
+        if (ShaderPassDetector.isShadowPass()) {
+            return;
+        }
         float age = entity.tickCount + partialTick;
         float duration = Math.max(1.0F, entity.getDurationTicks());
         float progress = Mth.clamp(age / duration, 0.0F, 1.0F);
         int wave = entity.getWaveIndex();
-        float radius = entity.getEffectRadius();
+        float radius = Math.max(1.2F, entity.getEffectRadius());
         boolean isFinalTier = wave >= 6;
+        float intensity = isFinalTier ? 1.45F : (1.0F + wave * 0.05F);
+        int seed = entity.getId() * 48271 + wave * 1973;
 
         poseStack.pushPose();
         if (entity.isWarning()) {
-            VertexConsumer vc = buffer.getBuffer(ClientRenderCaches.translucentEmissive(GLOW_TEX));
-            renderWarningRing(vc, poseStack, progress, age, radius, isFinalTier);
+            renderWarning(poseStack, buffer, progress, age, radius, isFinalTier);
         } else {
-            if (isPillarGeoReady()) {
-                float xz = Mth.clamp(radius / 1.7F, 0.85F, 3.5F);
-                float y = Mth.clamp(Math.max(4.5F, radius * 2.2F), 4.5F, 9.5F);
-                poseStack.scale(xz, y, xz);
-                getOrCreateGeoDelegate().render(entity, entityYaw, partialTick, poseStack, buffer, LightTexture.FULL_BRIGHT);
-            } else {
-                VertexConsumer vc = buffer.getBuffer(ClientRenderCaches.translucentEmissive(GLOW_TEX));
-                renderLightningPillar(vc, poseStack, progress, age, radius, wave, isFinalTier);
-            }
+            renderStrike(poseStack, buffer, progress, age, radius, intensity, seed, isFinalTier);
         }
         poseStack.popPose();
-
-        super.render(entity, entityYaw, partialTick, poseStack, buffer, packedLight);
     }
 
-    private static void renderWarningRing(VertexConsumer vc, PoseStack poseStack,
-                                          float progress, float age, float radius, boolean isFinalTier) {
-        int r = isFinalTier ? 210 : 168;
-        int g = isFinalTier ? 96 : 86;
-        int b = isFinalTier ? 255 : 242;
-        int alpha = Mth.clamp((int) ((0.35F + 0.55F * progress) * 210), 0, 255);
+    private static void renderWarning(PoseStack ps, MultiBufferSource buf,
+                                      float progress, float age, float radius, boolean isFinalTier) {
+        int primary = isFinalTier ? 0xD69EFF : 0xB88CFF;
+        int secondary = isFinalTier ? 0x3D135C : 0x261242;
+        int accent = isFinalTier ? 0xFFF6D6 : 0xF5ECFF;
+        float alphaMul = ArtGeometryHelper.smoothstep(0.0F, 0.22F, progress) * (0.65F + 0.35F * Mth.sin(age * 0.55F));
 
-        poseStack.pushPose();
-        poseStack.translate(0.0F, 0.06F, 0.0F);
-        poseStack.mulPose(Axis.YP.rotationDegrees(age * 4.5F));
-        PoseStack.Pose ringPose = poseStack.last();
-        drawRing(vc, ringPose, radius, 0.16F, r, g, b, alpha);
-        drawRing(vc, ringPose, radius * (1.0F - 0.65F * progress), 0.10F, 248, 224, 255, alpha);
-        poseStack.popPose();
+        // 1. softVeil：地面紫墨衬底 + 高空聚雷紫墨涡云
+        VertexConsumer veil = buf.getBuffer(PenglaiVfxRenderTypes.softVeil(PenglaiVfxTextures.inkCloudTile()));
+        ArtGeometryHelper.drawFeatheredDisc(veil, ps.last(), radius * 1.15F, 0.04F, 24, secondary, secondary, (int) (95 * alphaMul));
+        // 高空聚雷紫墨涡云
+        ps.pushPose();
+        ps.translate(0.0F, 15.5F, 0.0F);
+        ArtGeometryHelper.drawDomeShell(veil, ps.last(), radius * 2.4F, 3.2F, 18, 5, -0.04F, Mth.HALF_PI * 0.9F, age * 0.015F, 0.0F, 2.0F, 1.4F, secondary, primary, (int) (185 * alphaMul));
+        ps.popPose();
 
-        // 垂天细引雷线提示落点中心
-        float threadW = 0.06F + 0.08F * progress;
-        drawPillarShell(vc, poseStack.last(), threadW, 38.0F, 232, 180, 255, (int) (alpha * 0.65F));
+        // 2. additiveCrisp：逆向收紧引雷古阵
+        VertexConsumer arr = buf.getBuffer(PenglaiVfxRenderTypes.additiveCrisp(PenglaiVfxTextures.arrayOuterRing()));
+        ps.pushPose();
+        ps.translate(0.0F, 0.08F, 0.0F);
+        ps.last().pose().rotateY(-age * 0.032F);
+        ArtGeometryHelper.drawFlatDisc(arr, ps.last(), radius, 0.0F, primary, (int) (200 * alphaMul));
+        ps.popPose();
+
+        // 3. additiveGlow(energyRibbon)：外环与收缩内环
+        VertexConsumer rib = buf.getBuffer(PenglaiVfxRenderTypes.additiveGlow(PenglaiVfxTextures.energyRibbonTile()));
+        ArtGeometryHelper.drawFeatheredRing(rib, ps.last(), radius, 0.26F, 0.10F, 24, primary, accent, (int) (190 * alphaMul), age * 0.05F);
+        float shrinkR = Math.max(0.25F, radius * (1.0F - 0.72F * progress));
+        ArtGeometryHelper.drawFeatheredRing(rib, ps.last(), shrinkR, 0.20F, 0.14F, 24, accent, primary, (int) (225 * alphaMul), -age * 0.09F);
+
+        // 4. lightningCore：中轴引雷丝直通云霄
+        VertexConsumer core = buf.getBuffer(PenglaiVfxRenderTypes.lightningCore());
+        float threadW = 0.045F + 0.055F * progress;
+        ArtGeometryHelper.drawCoreBeamSegment(core, ps.last().pose(), 0.0F, 0.0F, 0.0F, 0.0F, 36.0F, 0.0F,
+                threadW, threadW * 0.65F, ArtGeometryHelper.r(accent), ArtGeometryHelper.g(accent), ArtGeometryHelper.b(accent), (int) (185 * alphaMul));
     }
 
-    private static void renderLightningPillar(VertexConsumer vc, PoseStack poseStack,
-                                              float progress, float age, float radius, int wave, boolean isFinalTier) {
-        float fade = 1.0F - progress * progress;
-        float coreW = (0.45F + wave * 0.06F) * (0.75F + 0.35F * fade);
-        float midW = coreW * 2.1F;
-        float outerW = coreW * 3.4F;
-        float height = 46.0F;
-
-        int outerR = isFinalTier ? 128 : 108;
-        int outerG = isFinalTier ? 24 : 38;
-        int outerB = isFinalTier ? 185 : 210;
-
-        int midR = isFinalTier ? 204 : 168;
-        int midG = isFinalTier ? 84 : 104;
-        int midB = 255;
-
-        int coreR = isFinalTier ? 255 : 244;
-        int coreG = isFinalTier ? 236 : 240;
-        int coreB = 255;
-
-        PoseStack.Pose pose = poseStack.last();
-        drawPillarShell(vc, pose, outerW, height, outerR, outerG, outerB, (int) (130 * fade));
-        drawPillarShell(vc, pose, midW, height, midR, midG, midB, (int) (195 * fade));
-        drawPillarShell(vc, pose, coreW, height, coreR, coreG, coreB, (int) (255 * fade));
-
-        // 扩散冲击波双环
-        float waveR = radius * (0.4F + progress * 1.45F);
-        poseStack.pushPose();
-        poseStack.translate(0.0F, 0.14F, 0.0F);
-        drawRing(vc, poseStack.last(), waveR, 0.32F, midR, midG, midB, (int) (220 * fade));
-        poseStack.translate(0.0F, 1.4F + progress * 8.0F, 0.0F);
-        poseStack.mulPose(Axis.YP.rotationDegrees(age * 9.0F));
-        drawRing(vc, poseStack.last(), midW * 1.25F, 0.22F, coreR, coreG, coreB, (int) (200 * fade));
-        poseStack.popPose();
-    }
-
-    private static void drawPillarShell(VertexConsumer vc, PoseStack.Pose pose,
-                                        float radius, float height, int r, int g, int b, int a) {
-        if (a <= 2) {
+    private static void renderStrike(PoseStack ps, MultiBufferSource buf,
+                                     float progress, float age, float radius,
+                                     float intensity, int seed, boolean isFinalTier) {
+        float fadeIn = ArtGeometryHelper.smoothstep(0.0F, 0.08F, progress);
+        float fadeOut = progress < 0.45F ? 1.0F : (1.0F - (progress - 0.45F) / 0.55F);
+        float alphaMul = Mth.clamp(fadeIn * fadeOut * fadeOut, 0.0F, 1.0F);
+        if (alphaMul <= 0.008F) {
             return;
         }
-        Matrix4f mat = pose.pose();
-        int topA = a / 3;
-        float[] cos = PILLAR_CIRCLE.cos;
-        float[] sin = PILLAR_CIRCLE.sin;
-        for (int i = 0; i < PILLAR_SIDES; i++) {
-            float x0 = cos[i] * radius;
-            float z0 = sin[i] * radius;
-            float x1 = cos[i + 1] * radius;
-            float z1 = sin[i + 1] * radius;
+        int primary = isFinalTier ? 0xD69EFF : 0xC599FF;
+        int secondary = isFinalTier ? 0x5A1C8E : 0x3A1A6E;
+        int accent = isFinalTier ? 0xFFF6D6 : 0xFFF5FF;
+        float height = 48.0F;
+        int flickSeed = seed + ((int) (age * 0.5F)) * 7919;
 
-            vc.addVertex(mat, x0, 0.0F, z0).setColor(r, g, b, a).setUv(0.5F, 0.5F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, x0, 0.0F, z0);
-            vc.addVertex(mat, x1, 0.0F, z1).setColor(r, g, b, a).setUv(0.5F, 0.5F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, x1, 0.0F, z1);
-            vc.addVertex(mat, x1, height, z1).setColor(r, g, b, topA).setUv(0.5F, 0.5F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, x1, 0.0F, z1);
-            vc.addVertex(mat, x0, height, z0).setColor(r, g, b, topA).setUv(0.5F, 0.5F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, x0, 0.0F, z0);
+        // 1. softVeil：高空紫墨劫云天幕 + 雷柱外侧紫墨气晕（压实白昼紫色层次）
+        float coreW = (0.26F + 0.14F * intensity) * (0.65F + 0.35F * fadeOut);
+        VertexConsumer veil = buf.getBuffer(PenglaiVfxRenderTypes.softVeil(PenglaiVfxTextures.inkCloudTile()));
+        ps.pushPose();
+        ps.translate(0.0F, 16.5F, 0.0F);
+        float cloudR = Math.max(9.0F, radius * (isFinalTier ? 3.2F : 2.6F));
+        ArtGeometryHelper.drawDomeShell(veil, ps.last(), cloudR, 4.0F, 22, 6, -0.05F, Mth.HALF_PI * 0.92F, age * 0.012F, age * 0.006F, 2.4F, 1.5F, secondary, primary, (int) (198 * alphaMul));
+        ps.popPose();
+        ArtGeometryHelper.drawScrollingCylinder(veil, ps.last(), coreW * 5.2F, coreW * 3.4F, height, 12, -age * 0.08F, -age * 0.25F, 2.0F, 3.0F, 0x451475, (int) (110 * alphaMul));
 
-            // 双面绘制防止背面剔除
-            vc.addVertex(mat, x0, height, z0).setColor(r, g, b, topA).setUv(0.5F, 0.5F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, -x0, 0.0F, -z0);
-            vc.addVertex(mat, x1, height, z1).setColor(r, g, b, topA).setUv(0.5F, 0.5F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, -x1, 0.0F, -z1);
-            vc.addVertex(mat, x1, 0.0F, z1).setColor(r, g, b, a).setUv(0.5F, 0.5F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, -x1, 0.0F, -z1);
-            vc.addVertex(mat, x0, 0.0F, z0).setColor(r, g, b, a).setUv(0.5F, 0.5F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, -x0, 0.0F, -z0);
+        // 2. lightningCore：粗壮 3D 分形紫霄雷霆主干 + 3 条受约束电弧支脉
+        VertexConsumer core = buf.getBuffer(PenglaiVfxRenderTypes.lightningCore());
+        ArtGeometryHelper.drawFractalLightning3D(core, ps.last(),
+                0.0F, height, 0.0F,
+                0.0F, 0.0F, 0.0F,
+                4, 2.2F * Math.min(1.5F, intensity), coreW,
+                flickSeed, isFinalTier ? 4 : 3, secondary, primary, accent, (int) (255 * alphaMul));
+
+        // 3. additiveGlow(energyRibbon)：外层半透明雷瀑光柱 + 三层扩散冲击环
+        VertexConsumer rib = buf.getBuffer(PenglaiVfxRenderTypes.additiveGlow(PenglaiVfxTextures.energyRibbonTile()));
+        ArtGeometryHelper.drawScrollingCylinder(rib, ps.last(), coreW * 4.8F, coreW * 3.0F, height, 14, age * 0.12F, -age * 0.38F, 2.0F, 4.0F, primary, (int) (165 * alphaMul));
+        if (isFinalTier) {
+            ArtGeometryHelper.drawScrollingCylinder(rib, ps.last(), coreW * 6.8F, coreW * 4.0F, height * 0.92F, 12, -age * 0.08F, -age * 0.28F, 2.0F, 3.0F, 0xFFF0B8, (int) (88 * alphaMul));
         }
-    }
+        float w1 = radius * (0.45F + 1.45F * progress);
+        ArtGeometryHelper.drawFeatheredRing(rib, ps.last(), w1, 0.45F * intensity, 0.12F, 28, primary, accent, (int) (235 * alphaMul), age * 0.08F);
+        ArtGeometryHelper.drawFeatheredRing(rib, ps.last(), w1 * 0.72F, 0.30F, 0.35F + progress * 2.8F, 24, secondary, primary, (int) (185 * alphaMul), -age * 0.10F);
+        ArtGeometryHelper.drawFeatheredRing(rib, ps.last(), w1 * 0.48F, 0.22F, 0.95F + progress * 5.6F, 20, accent, primary, (int) (155 * alphaMul), age * 0.12F);
 
-    private static void drawRing(VertexConsumer vc, PoseStack.Pose pose,
-                                 float radius, float thickness, int r, int g, int b, int a) {
-        if (a <= 2) {
-            return;
-        }
-        Matrix4f mat = pose.pose();
-        Vector3f n = pose.transformNormal(0.0F, 1.0F, 0.0F, NORMAL_SCRATCH.get());
-        float nx = n.x, ny = n.y, nz = n.z;
-        float innerR = Math.max(0.05F, radius - thickness * 0.5F);
-        float outerR = radius + thickness * 0.5F;
-        float[] cos = RING_CIRCLE.cos;
-        float[] sin = RING_CIRCLE.sin;
-        for (int i = 0; i < SEGMENTS; i++) {
-            float c0 = cos[i], s0 = sin[i];
-            float c1 = cos[i + 1], s1 = sin[i + 1];
-            float xi0 = c0 * innerR, zi0 = s0 * innerR;
-            float xo0 = c0 * outerR, zo0 = s0 * outerR;
-            float xi1 = c1 * innerR, zi1 = s1 * innerR;
-            float xo1 = c1 * outerR, zo1 = s1 * outerR;
-
-            vc.addVertex(mat, xi0, 0.0F, zi0).setColor(r, g, b, a).setUv(0.5F, 0.5F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(nx, ny, nz);
-            vc.addVertex(mat, xo0, 0.0F, zo0).setColor(r, g, b, a).setUv(0.5F, 0.5F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(nx, ny, nz);
-            vc.addVertex(mat, xo1, 0.0F, zo1).setColor(r, g, b, a).setUv(0.5F, 0.5F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(nx, ny, nz);
-            vc.addVertex(mat, xi1, 0.0F, zi1).setColor(r, g, b, a).setUv(0.5F, 0.5F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(nx, ny, nz);
-
-            vc.addVertex(mat, xi1, 0.0F, zi1).setColor(r, g, b, a).setUv(0.5F, 0.5F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(-nx, -ny, -nz);
-            vc.addVertex(mat, xo1, 0.0F, zo1).setColor(r, g, b, a).setUv(0.5F, 0.5F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(-nx, -ny, -nz);
-            vc.addVertex(mat, xo0, 0.0F, zo0).setColor(r, g, b, a).setUv(0.5F, 0.5F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(-nx, -ny, -nz);
-            vc.addVertex(mat, xi0, 0.0F, zi0).setColor(r, g, b, a).setUv(0.5F, 0.5F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(-nx, -ny, -nz);
-        }
+        // 4. additiveGlow(radialAura)：落点柔光核
+        VertexConsumer aura = buf.getBuffer(PenglaiVfxRenderTypes.additiveGlow(PenglaiVfxTextures.radialAura()));
+        ArtGeometryHelper.drawFeatheredDisc(aura, ps.last(), radius * (0.9F + 0.5F * progress), 0.08F, 22, accent, primary, (int) (210 * alphaMul));
     }
 }

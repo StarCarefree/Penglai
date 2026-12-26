@@ -40,17 +40,25 @@ import java.util.List;
 public class HerbItem extends ItemNameBlockItem {
     public static final int COMMON_EXP_GAIN = 25;
     public static final int SPIRIT_EXP_GAIN = 110;
-
-    private static final int COMMON_USE_TICKS = 24;
-    private static final int SPIRIT_USE_TICKS = 32;
+    public static final int SPIRIT_RARE_EXP_GAIN = 180;
 
     private final int expGain;
     private final boolean spirit;
+    private final HerbTier tier;
 
     public HerbItem(Block block, int expGain, boolean spirit, Item.Properties properties) {
+        this(block, spirit ? HerbTier.SPIRIT_COMPLETE : HerbTier.COMMON, expGain, properties);
+    }
+
+    public HerbItem(Block block, HerbTier tier, Item.Properties properties) {
+        this(block, tier, tier.expGain(), properties);
+    }
+
+    private HerbItem(Block block, HerbTier tier, int expGain, Item.Properties properties) {
         super(block, properties);
+        this.tier = tier;
         this.expGain = expGain;
-        this.spirit = spirit;
+        this.spirit = tier.isSpirit();
     }
 
     public int expGain() {
@@ -59,6 +67,10 @@ public class HerbItem extends ItemNameBlockItem {
 
     public boolean isSpirit() {
         return spirit;
+    }
+
+    public HerbTier tier() {
+        return tier;
     }
 
     @Override
@@ -73,7 +85,7 @@ public class HerbItem extends ItemNameBlockItem {
                     level.setBlock(plantPos, PenglaiFarmBlocks.CULTIVATED_HERB.get().defaultBlockState(), Block.UPDATE_ALL);
                     if (level.getBlockEntity(plantPos) instanceof CultivatedHerbBlockEntity be) {
                         ResourceLocation id = BuiltInRegistries.ITEM.getKey(this);
-                        be.initialize(id, spirit ? HerbTier.SPIRIT_COMPLETE : HerbTier.COMMON, level.getGameTime());
+                        be.initialize(id, tier, level.getGameTime());
                     }
                     Player player = context.getPlayer();
                     if (player != null && !player.getAbilities().instabuild) {
@@ -112,7 +124,7 @@ public class HerbItem extends ItemNameBlockItem {
 
     @Override
     public int getUseDuration(ItemStack stack, LivingEntity entity) {
-        return spirit ? SPIRIT_USE_TICKS : COMMON_USE_TICKS;
+        return tier.useTicks();
     }
 
     @Override
@@ -169,11 +181,21 @@ public class HerbItem extends ItemNameBlockItem {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, context, tooltip, flag);
-        tooltip.add(Component.translatable(
-                spirit ? "tooltip.penglai.herb.tier.spirit" : "tooltip.penglai.herb.tier.common"
-        ).withStyle(spirit ? ChatFormatting.GOLD : ChatFormatting.AQUA));
-        tooltip.add(Component.translatable("tooltip.penglai.herb.refine", expGain)
-                .withStyle(ChatFormatting.GRAY));
+        if (tier.isRareSpirit()) {
+            tooltip.add(Component.translatable("tooltip.penglai.herb.line.spirit_rare", expGain)
+                    .withStyle(ChatFormatting.LIGHT_PURPLE));
+        } else if (spirit) {
+            tooltip.add(Component.translatable("tooltip.penglai.herb.line.spirit", expGain)
+                    .withStyle(ChatFormatting.GOLD));
+        } else {
+            tooltip.add(Component.translatable("tooltip.penglai.herb.line.common", expGain)
+                    .withStyle(ChatFormatting.AQUA));
+        }
+        if (flag.hasShiftDown()) {
+            tooltip.add(Component.translatable(
+                    tier.isRareSpirit() ? "tooltip.penglai.herb.detail.spirit_rare" : "tooltip.penglai.herb.detail.common_or_spirit"
+            ).withStyle(ChatFormatting.GRAY));
+        }
     }
 
     private boolean canGainExp(ServerPlayer player, boolean notify) {

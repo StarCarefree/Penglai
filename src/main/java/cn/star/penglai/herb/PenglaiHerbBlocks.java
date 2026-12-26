@@ -72,6 +72,60 @@ public final class PenglaiHerbBlocks {
     public static final DeferredBlock<HerbBlock> AZURE_WIND_ORCHID =
             registerHerb("azure_wind_orchid", true, MobEffects.SLOW_FALLING, 8.0F, MapColor.DIAMOND, 5);
 
+    // 新增 6 种普通凡草
+    public static final DeferredBlock<HerbBlock> SNOW_PLUME_GRASS =
+            registerHerb("snow_plume_grass", false, MobEffects.SLOW_FALLING, 5.0F, MapColor.SNOW, 0);
+    public static final DeferredBlock<HerbBlock> SAND_GOLD_CISTANCHE =
+            registerHerb("sand_gold_cistanche", false, MobEffects.DAMAGE_BOOST, 5.0F, MapColor.SAND, 0);
+    public static final DeferredBlock<HerbBlock> CAVE_GLOW_AGARIC =
+            registerHerb("cave_glow_agaric", false, MobEffects.NIGHT_VISION, 7.0F, MapColor.COLOR_LIGHT_GREEN, 5);
+    public static final DeferredBlock<HerbBlock> SAKURA_SPIRIT_TEA =
+            registerHerb("sakura_spirit_tea", false, MobEffects.REGENERATION, 5.0F, MapColor.COLOR_PINK, 0);
+    public static final DeferredBlock<HerbBlock> TIDAL_KELP_BUD =
+            registerHerb("tidal_kelp_bud", false, MobEffects.WATER_BREATHING, 6.0F, MapColor.COLOR_LIGHT_BLUE, 0);
+    public static final DeferredBlock<HerbBlock> SWAMP_MIASMA_REED =
+            registerHerb("swamp_miasma_reed", false, MobEffects.DAMAGE_RESISTANCE, 5.0F, MapColor.COLOR_PURPLE, 0);
+
+    // 新增 6 种外岛天材灵药
+    public static final DeferredBlock<HerbBlock> JADE_DEW_PEONY =
+            registerHerb("jade_dew_peony", true, MobEffects.REGENERATION, 8.0F, MapColor.QUARTZ, 4);
+    public static final DeferredBlock<HerbBlock> WIND_CHIME_BAMBOO =
+            registerHerb("wind_chime_bamboo", true, MobEffects.MOVEMENT_SPEED, 8.0F, MapColor.COLOR_LIGHT_GREEN, 4);
+    public static final DeferredBlock<HerbBlock> CORAL_PEARL_SEAWEED =
+            registerHerb("coral_pearl_seaweed", true, MobEffects.DOLPHINS_GRACE, 8.0F, MapColor.COLOR_PINK, 5);
+    public static final DeferredBlock<HerbBlock> SUNFIRE_MARIGOLD =
+            registerHerb("sunfire_marigold", true, MobEffects.FIRE_RESISTANCE, 8.0F, MapColor.COLOR_ORANGE, 5);
+    public static final DeferredBlock<HerbBlock> TURTLE_SHELL_MOSS =
+            registerHerb("turtle_shell_moss", true, MobEffects.DAMAGE_RESISTANCE, 9.0F, MapColor.EMERALD, 4);
+    public static final DeferredBlock<HerbBlock> PHANTOM_FOX_TAIL =
+            registerHerb("phantom_fox_tail", true, MobEffects.INVISIBILITY, 8.0F, MapColor.COLOR_PURPLE, 5);
+
+    // 新增 12 种内岛/核心岛珍稀灵药
+    public static final DeferredBlock<HerbBlock> CLOUD_SEA_SNOW_LOTUS =
+            registerHerb("cloud_sea_snow_lotus", true, MobEffects.FIRE_RESISTANCE, 10.0F, MapColor.SNOW, 6);
+    public static final DeferredBlock<HerbBlock> GINKGO_GOLDEN_FRUIT =
+            registerHerb("ginkgo_golden_fruit", true, MobEffects.REGENERATION, 10.0F, MapColor.GOLD, 6);
+    public static final DeferredBlock<HerbBlock> MISTY_ORCHID_HEART =
+            registerHerb("misty_orchid_heart", true, MobEffects.INVISIBILITY, 10.0F, MapColor.COLOR_BLUE, 5);
+    public static final DeferredBlock<HerbBlock> JADE_VEIN_FUNGUS =
+            registerHerb("jade_vein_fungus", true, MobEffects.DIG_SPEED, 10.0F, MapColor.DIAMOND, 6);
+    public static final DeferredBlock<HerbBlock> STARFALL_ASTROLABE_GRASS =
+            registerHerb("starfall_astrolabe_grass", true, MobEffects.GLOWING, 10.0F, MapColor.COLOR_LIGHT_BLUE, 7);
+    public static final DeferredBlock<HerbBlock> SUNKEN_ABYSS_LOTUS =
+            registerHerb("sunken_abyss_lotus", true, MobEffects.WATER_BREATHING, 12.0F, MapColor.COLOR_CYAN, 6);
+    public static final DeferredBlock<HerbBlock> ALCHEMY_ASH_BLOOM =
+            registerHerb("alchemy_ash_bloom", true, MobEffects.FIRE_RESISTANCE, 10.0F, MapColor.FIRE, 7);
+    public static final DeferredBlock<HerbBlock> SCRIPTURE_INK_FERN =
+            registerHerb("scripture_ink_fern", true, MobEffects.LUCK, 10.0F, MapColor.STONE, 5);
+    public static final DeferredBlock<HerbBlock> TRANSCENDENCE_DEW_LILY =
+            registerHerb("transcendence_dew_lily", true, MobEffects.ABSORPTION, 10.0F, MapColor.DIAMOND, 7);
+    public static final DeferredBlock<HerbBlock> BELL_CHIME_GRASS =
+            registerHerb("bell_chime_grass", true, MobEffects.DAMAGE_RESISTANCE, 10.0F, MapColor.GOLD, 6);
+    public static final DeferredBlock<HerbBlock> IMMORTAL_PALACE_AGARWOOD =
+            registerHerb("immortal_palace_agarwood", true, MobEffects.HEALTH_BOOST, 10.0F, MapColor.COLOR_ORANGE, 6);
+    public static final DeferredBlock<HerbBlock> PURPLE_THUNDER_DENDROBIUM =
+            registerHerb("purple_thunder_dendrobium", true, MobEffects.DAMAGE_BOOST, 10.0F, MapColor.COLOR_MAGENTA, 7);
+
     private static final List<DeferredBlock<? extends Block>> COMMON_BLOCKS = List.of(
             DEW_CONDENSE_GRASS,
             CRIMSON_BLOOD_VINE,
@@ -84,7 +138,13 @@ public final class PenglaiHerbBlocks {
             FROST_SILKWORM_HERB,
             CINNABAR_KNOTWEED,
             JADE_CALAMUS,
-            MIST_BELL_GRASS
+            MIST_BELL_GRASS,
+            SNOW_PLUME_GRASS,
+            SAND_GOLD_CISTANCHE,
+            CAVE_GLOW_AGARIC,
+            SAKURA_SPIRIT_TEA,
+            TIDAL_KELP_BUD,
+            SWAMP_MIASMA_REED
     );
 
     private static final List<DeferredBlock<? extends Block>> SPIRIT_BLOCKS = List.of(
@@ -100,7 +160,28 @@ public final class PenglaiHerbBlocks {
             LUNAR_MIRROR_LOTUS,
             DRAGON_SCALE_ALOE,
             NETHER_LANTERN_FRUIT,
-            AZURE_WIND_ORCHID
+            AZURE_WIND_ORCHID,
+            JADE_DEW_PEONY,
+            WIND_CHIME_BAMBOO,
+            CORAL_PEARL_SEAWEED,
+            SUNFIRE_MARIGOLD,
+            TURTLE_SHELL_MOSS,
+            PHANTOM_FOX_TAIL
+    );
+
+    private static final List<DeferredBlock<? extends Block>> RARE_SPIRIT_BLOCKS = List.of(
+            CLOUD_SEA_SNOW_LOTUS,
+            GINKGO_GOLDEN_FRUIT,
+            MISTY_ORCHID_HEART,
+            JADE_VEIN_FUNGUS,
+            STARFALL_ASTROLABE_GRASS,
+            SUNKEN_ABYSS_LOTUS,
+            ALCHEMY_ASH_BLOOM,
+            SCRIPTURE_INK_FERN,
+            TRANSCENDENCE_DEW_LILY,
+            BELL_CHIME_GRASS,
+            IMMORTAL_PALACE_AGARWOOD,
+            PURPLE_THUNDER_DENDROBIUM
     );
 
     private static final List<DeferredBlock<? extends Block>> ALL_BLOCKS = List.of(
@@ -116,6 +197,12 @@ public final class PenglaiHerbBlocks {
             CINNABAR_KNOTWEED,
             JADE_CALAMUS,
             MIST_BELL_GRASS,
+            SNOW_PLUME_GRASS,
+            SAND_GOLD_CISTANCHE,
+            CAVE_GLOW_AGARIC,
+            SAKURA_SPIRIT_TEA,
+            TIDAL_KELP_BUD,
+            SWAMP_MIASMA_REED,
             CRIMSON_FLAME_BERRY,
             FROST_JADE_LOTUS,
             THUNDER_PURPLE_BAMBOO,
@@ -128,7 +215,25 @@ public final class PenglaiHerbBlocks {
             LUNAR_MIRROR_LOTUS,
             DRAGON_SCALE_ALOE,
             NETHER_LANTERN_FRUIT,
-            AZURE_WIND_ORCHID
+            AZURE_WIND_ORCHID,
+            JADE_DEW_PEONY,
+            WIND_CHIME_BAMBOO,
+            CORAL_PEARL_SEAWEED,
+            SUNFIRE_MARIGOLD,
+            TURTLE_SHELL_MOSS,
+            PHANTOM_FOX_TAIL,
+            CLOUD_SEA_SNOW_LOTUS,
+            GINKGO_GOLDEN_FRUIT,
+            MISTY_ORCHID_HEART,
+            JADE_VEIN_FUNGUS,
+            STARFALL_ASTROLABE_GRASS,
+            SUNKEN_ABYSS_LOTUS,
+            ALCHEMY_ASH_BLOOM,
+            SCRIPTURE_INK_FERN,
+            TRANSCENDENCE_DEW_LILY,
+            BELL_CHIME_GRASS,
+            IMMORTAL_PALACE_AGARWOOD,
+            PURPLE_THUNDER_DENDROBIUM
     );
 
     private PenglaiHerbBlocks() {
@@ -174,6 +279,10 @@ public final class PenglaiHerbBlocks {
         return SPIRIT_BLOCKS;
     }
 
+    public static List<DeferredBlock<? extends Block>> rareSpiritBlocks() {
+        return RARE_SPIRIT_BLOCKS;
+    }
+
     public static void addTranslations(BiConsumer<String, String> zh, BiConsumer<String, String> en) {
         zh.accept("block.penglai.dew_condense_grass", "凝露草");
         zh.accept("block.penglai.crimson_blood_vine", "赤血藤");
@@ -200,6 +309,30 @@ public final class PenglaiHerbBlocks {
         zh.accept("block.penglai.dragon_scale_aloe", "龙鳞灵荟");
         zh.accept("block.penglai.nether_lantern_fruit", "幽冥鬼灯果");
         zh.accept("block.penglai.azure_wind_orchid", "青霄风铃兰");
+        zh.accept("block.penglai.snow_plume_grass", "雪羽草");
+        zh.accept("block.penglai.sand_gold_cistanche", "金沙苁蓉");
+        zh.accept("block.penglai.cave_glow_agaric", "荧光洞蕈");
+        zh.accept("block.penglai.sakura_spirit_tea", "落樱灵茗");
+        zh.accept("block.penglai.tidal_kelp_bud", "潮音海芽");
+        zh.accept("block.penglai.swamp_miasma_reed", "瘴泽紫苇");
+        zh.accept("block.penglai.jade_dew_peony", "玉露白芍");
+        zh.accept("block.penglai.wind_chime_bamboo", "吟风翠竹参");
+        zh.accept("block.penglai.coral_pearl_seaweed", "珊瑚珠藻");
+        zh.accept("block.penglai.sunfire_marigold", "阳炎金盏");
+        zh.accept("block.penglai.turtle_shell_moss", "灵龟甲苔");
+        zh.accept("block.penglai.phantom_fox_tail", "幻狐尾草");
+        zh.accept("block.penglai.cloud_sea_snow_lotus", "云海天山莲");
+        zh.accept("block.penglai.ginkgo_golden_fruit", "帝杏金果");
+        zh.accept("block.penglai.misty_orchid_heart", "幽谷雾心兰");
+        zh.accept("block.penglai.jade_vein_fungus", "玉脉灵髓芝");
+        zh.accept("block.penglai.starfall_astrolabe_grass", "陨星观天草");
+        zh.accept("block.penglai.sunken_abyss_lotus", "沉渊玄水莲");
+        zh.accept("block.penglai.alchemy_ash_bloom", "丹烬火灵花");
+        zh.accept("block.penglai.scripture_ink_fern", "藏经墨韵蕨");
+        zh.accept("block.penglai.transcendence_dew_lily", "化仙玉露百合");
+        zh.accept("block.penglai.bell_chime_grass", "钟鸣镇魂草");
+        zh.accept("block.penglai.immortal_palace_agarwood", "仙苑沉香芽");
+        zh.accept("block.penglai.purple_thunder_dendrobium", "紫电铁皮斛");
 
         en.accept("block.penglai.dew_condense_grass", "Dew Condense Grass");
         en.accept("block.penglai.crimson_blood_vine", "Crimson Blood Vine");
@@ -226,5 +359,29 @@ public final class PenglaiHerbBlocks {
         en.accept("block.penglai.dragon_scale_aloe", "Dragon-Scale Aloe");
         en.accept("block.penglai.nether_lantern_fruit", "Nether Lantern Fruit");
         en.accept("block.penglai.azure_wind_orchid", "Azure Wind Orchid");
+        en.accept("block.penglai.snow_plume_grass", "Snow-Plume Grass");
+        en.accept("block.penglai.sand_gold_cistanche", "Sand-Gold Cistanche");
+        en.accept("block.penglai.cave_glow_agaric", "Cave-Glow Agaric");
+        en.accept("block.penglai.sakura_spirit_tea", "Sakura Spirit Tea");
+        en.accept("block.penglai.tidal_kelp_bud", "Tidal-Chime Bud");
+        en.accept("block.penglai.swamp_miasma_reed", "Miasma Purple Reed");
+        en.accept("block.penglai.jade_dew_peony", "Jade-Dew White Peony");
+        en.accept("block.penglai.wind_chime_bamboo", "Wind-Chime Bamboo");
+        en.accept("block.penglai.coral_pearl_seaweed", "Coral-Pearl Seaweed");
+        en.accept("block.penglai.sunfire_marigold", "Sunfire Marigold");
+        en.accept("block.penglai.turtle_shell_moss", "Spirit-Tortoise Moss");
+        en.accept("block.penglai.phantom_fox_tail", "Phantom Fox-Tail");
+        en.accept("block.penglai.cloud_sea_snow_lotus", "Cloud-Sea Snow Lotus");
+        en.accept("block.penglai.ginkgo_golden_fruit", "Imperial Ginkgo Fruit");
+        en.accept("block.penglai.misty_orchid_heart", "Misty-Glen Heart Orchid");
+        en.accept("block.penglai.jade_vein_fungus", "Jade-Vein Marrow Fungus");
+        en.accept("block.penglai.starfall_astrolabe_grass", "Starfall Astrolabe Herb");
+        en.accept("block.penglai.sunken_abyss_lotus", "Sunken-Abyss Dark Lotus");
+        en.accept("block.penglai.alchemy_ash_bloom", "Alchemy-Ash Flame Bloom");
+        en.accept("block.penglai.scripture_ink_fern", "Scripture Ink-Rhyme Fern");
+        en.accept("block.penglai.transcendence_dew_lily", "Transcendence Dew Lily");
+        en.accept("block.penglai.bell_chime_grass", "Bell-Chime Soul Herb");
+        en.accept("block.penglai.immortal_palace_agarwood", "Palace Agarwood Shoot");
+        en.accept("block.penglai.purple_thunder_dendrobium", "Violet-Thunder Dendrobium");
     }
 }

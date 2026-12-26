@@ -1,6 +1,8 @@
 package cn.star.penglai.combat.refining;
 
 import cn.star.penglai.Penglai;
+import cn.star.penglai.alchemy.AlchemyBuffData;
+import cn.star.penglai.art.ArtCombatEvents;
 import cn.star.penglai.cultivation.CultivationData;
 import cn.star.penglai.cultivation.CultivationStage;
 import cn.star.penglai.cultivation.PenglaiAttachments;
@@ -141,6 +143,9 @@ public final class RefiningManager {
             return false;
         }
         long now = caster.level().getGameTime();
+        if (caster.getPersistentData().getLong(ArtCombatEvents.TAG_SILENCE_UNTIL) > now) {
+            return false;
+        }
         if (ACTIVE_BY_PLAYER.containsKey(target.getUUID())) {
             return false;
         }
@@ -182,6 +187,7 @@ public final class RefiningManager {
                 cage.setPos(state.anchorPos.x, state.anchorPos.y, state.anchorPos.z);
                 cage.setStyle(style);
                 cage.setPhaseId(0);
+                cage.addExtraLifeTicks(AlchemyBuffData.getLiveRefiningEscapeBonusTicks(target) * 2);
                 serverLevel.addFreshEntity(cage);
                 state.cageEntityId = cage.getUUID();
             }
@@ -254,7 +260,7 @@ public final class RefiningManager {
                 level.sendParticles(ParticleTypes.FLAME, player.getX(), player.getY() + 0.2, player.getZ(),
                         10, 1.1, 0.1, 1.1, 0.01);
             }
-            if (state.phaseTicks >= RefiningState.TELEGRAPH_TICKS) {
+            if (state.phaseTicks >= RefiningState.TELEGRAPH_TICKS + AlchemyBuffData.getLiveRefiningEscapeBonusTicks(player)) {
                 enterImprisonProtect(player, state, level);
             }
             return;
@@ -303,7 +309,7 @@ public final class RefiningManager {
             if (player.getHealth() < RefiningState.PROTECT_MIN_HP) {
                 player.setHealth(RefiningState.PROTECT_MIN_HP);
             }
-            if (state.phaseTicks >= RefiningState.IMPRISON_PROTECT_TICKS) {
+            if (state.phaseTicks >= RefiningState.IMPRISON_PROTECT_TICKS + AlchemyBuffData.getLiveRefiningEscapeBonusTicks(player)) {
                 state.phase = RefiningState.Phase.REFINING;
                 state.phaseTicks = 0;
             }
@@ -415,7 +421,7 @@ public final class RefiningManager {
     }
 
     private static float getRefiningDamageFactor(ServerPlayer player) {
-        float factor = 1.0F;
+        float factor = AlchemyBuffData.getLiveRefiningBurnMultiplier(player);
         if (hasBixieTalisman(player)) {
             factor *= 0.80F;
         }

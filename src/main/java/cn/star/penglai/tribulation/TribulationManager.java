@@ -123,7 +123,8 @@ public final class TribulationManager {
 
     public static void registerForgeEvents(IEventBus forgeEventBus) {
         forgeEventBus.addListener(TribulationManager::onServerTickPost);
-        forgeEventBus.addListener(TribulationManager::onLivingDeath);
+        // LOWEST 且不接收已取消事件，避免在涅槃造化丹/替劫化身免死前误判渡劫失败并残留背包快照
+        forgeEventBus.addListener(net.neoforged.bus.api.EventPriority.LOWEST, false, TribulationManager::onLivingDeath);
         forgeEventBus.addListener(TribulationManager::onLivingDrops);
         forgeEventBus.addListener(TribulationManager::onPlayerClone);
         forgeEventBus.addListener(TribulationManager::onLivingUseTotem);
@@ -419,6 +420,7 @@ public final class TribulationManager {
         }
 
         if (player.isAlive()) {
+            AlchemyBuffData.onTribulationBoltHit(player);
             CultivationService.sendNotice(player, PenglaiNetwork.NoticeKind.INFO,
                     Component.translatable("notice.penglai.tribulation.wave_cleared", waveIndex + 1));
         }

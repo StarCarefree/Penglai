@@ -5,6 +5,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -24,7 +25,6 @@ import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
 import software.bernie.geckolib.animation.AnimationController;
 import software.bernie.geckolib.animation.PlayState;
-import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.HashMap;
@@ -35,44 +35,25 @@ import java.util.Set;
 import java.util.UUID;
 
 public final class ArtEffectEntity extends Entity implements GeoEntity {
-    private static final Map<String, String> EFFECT_FX_MAP = Map.ofEntries(
-            Map.entry("liangyi_array", "fx_liangyi_sword_array"),
-            Map.entry("qiutian_finger", "fx_qiutian_giant_finger"),
-            Map.entry("xuanbing_lotus", "fx_xuanbing_lotus_cluster"),
-            Map.entry("lihuo_phoenix", "fx_lihuo_phoenix_wing"),
-            Map.entry("qinglian_sanctuary", "fx_qinglian_jingshi_lotus"),
-            Map.entry("canghai_wave", "fx_canghai_tidal_wave"),
-            Map.entry("jiuxiao_bolt", "fx_jiuxiao_thunder_pillar"),
-            Map.entry("jiuxiao_cloud", "fx_jiuxiao_thunder_pillar"),
-            Map.entry("xinghe_dome", "fx_xinghe_star_sword"),
-            Map.entry("xinghe_sword", "fx_xinghe_star_sword"),
-            Map.entry("dingxian_seal", "fx_dingxian_seal"),
-            Map.entry("sushi_astrolabe", "fx_sushi_astrolabe")
-    );
-
-    private record EffectAnims(RawAnimation appearLoop, RawAnimation dissipate) {
-    }
-
-    private static final Map<String, EffectAnims> FX_ANIM_CACHE = buildFxAnimCache();
-
-    private static Map<String, EffectAnims> buildFxAnimCache() {
-        Map<String, EffectAnims> map = new HashMap<>();
-        for (String fxId : new HashSet<>(EFFECT_FX_MAP.values())) {
-            RawAnimation appearLoop = RawAnimation.begin()
-                    .thenPlay("animation." + fxId + ".appear")
-                    .thenLoop("animation." + fxId + ".loop");
-            RawAnimation dissipate = RawAnimation.begin()
-                    .thenPlayAndHold("animation." + fxId + ".dissipate");
-            map.put(fxId, new EffectAnims(appearLoop, dissipate));
-        }
-        return Map.copyOf(map);
-    }
-
+    // V2 已全面切换至 PenglaiVfxEngine 3D 体积光效，不再映射旧纸片 fx_*.geo.json
     public static String resolveFxId(String kind) {
-        return kind == null ? null : EFFECT_FX_MAP.get(kind);
+        return null;
+    }
+
+    @FunctionalInterface
+    public interface ClientTickHook {
+        void onClientTick(ArtEffectEntity entity);
+    }
+
+    private static volatile ClientTickHook clientTickHook;
+
+    public static void setClientTickHook(ClientTickHook hook) {
+        clientTickHook = hook;
     }
 
     private static final EntityDataAccessor<String> DATA_KIND =
+            SynchedEntityData.defineId(ArtEffectEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_ARCHETYPE =
             SynchedEntityData.defineId(ArtEffectEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Integer> DATA_TIER =
             SynchedEntityData.defineId(ArtEffectEntity.class, EntityDataSerializers.INT);
@@ -84,6 +65,14 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
             SynchedEntityData.defineId(ArtEffectEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_COLOR =
             SynchedEntityData.defineId(ArtEffectEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_SECONDARY_COLOR =
+            SynchedEntityData.defineId(ArtEffectEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_ACCENT_COLOR =
+            SynchedEntityData.defineId(ArtEffectEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_VFX_SEED =
+            SynchedEntityData.defineId(ArtEffectEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Float> DATA_INTENSITY =
+            SynchedEntityData.defineId(ArtEffectEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_TARGET_X =
             SynchedEntityData.defineId(ArtEffectEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_TARGET_Y =
@@ -99,6 +88,7 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
 
     private UUID ownerUuid;
     private UUID targetEntityUuid;
+    private ResourceLocation artId;
     private float baseDamage;
     private int wardHp = 45;
     private int hitCount;
@@ -107,8 +97,6 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
     private final Set<UUID> hitEntities = new HashSet<>();
     private final Map<UUID, Integer> perTargetHits = new HashMap<>();
     private final AnimatableInstanceCache animCache = GeckoLibUtil.createInstanceCache(this);
-    private String lastAnimFxId = "";
-    private boolean lastAnimDissipating = false;
 
     public ArtEffectEntity(EntityType<? extends ArtEffectEntity> type, Level level) {
         super(type, level);
@@ -125,16 +113,46 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
                                         int durationTicks,
                                         int colorHex,
                                         float baseDamage) {
+        VfxArchetype arch = VfxArchetype.fromKind(kind);
+        return spawn(level, owner, kind, arch, tier, pos, radius, length, durationTicks,
+                colorHex,
+                VfxArchetype.deriveSecondaryRgb(colorHex),
+                VfxArchetype.deriveAccentRgb(colorHex),
+                arch.defaultIntensity(),
+                baseDamage);
+    }
+
+    public static ArtEffectEntity spawn(ServerLevel level,
+                                        ServerPlayer owner,
+                                        String kind,
+                                        VfxArchetype archetype,
+                                        ArtTier tier,
+                                        Vec3 pos,
+                                        float radius,
+                                        float length,
+                                        int durationTicks,
+                                        int primaryColorHex,
+                                        int secondaryColorHex,
+                                        int accentColorHex,
+                                        float intensity,
+                                        float baseDamage) {
+        VfxArchetype safeArch = archetype != null ? archetype : VfxArchetype.fromKind(kind);
         ArtEffectEntity e = new ArtEffectEntity(PenglaiArtEntities.ART_EFFECT.get(), level);
         e.setPos(pos.x, pos.y, pos.z);
         e.ownerUuid = owner.getUUID();
+        e.artId = ArtDamageHelper.currentArtId();
         e.baseDamage = baseDamage;
         e.setEffectKind(kind);
+        e.setArchetype(safeArch);
         e.setTierOrdinal(tier.ordinal());
         e.setRadius(radius);
         e.setLength(length);
         e.setDurationTicks(Math.max(1, durationTicks));
-        e.setColorHex(colorHex);
+        e.setColorHex(primaryColorHex);
+        e.setSecondaryColorHex(secondaryColorHex);
+        e.setAccentColorHex(accentColorHex);
+        e.setIntensity(intensity);
+        e.setVfxSeed(level.random.nextInt());
         e.setOwnerEntityId(owner.getId());
         e.setTargetPos(pos);
         e.setYRotDeg(owner.getYRot());
@@ -146,11 +164,16 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(DATA_KIND, "yulei_bolt");
+        builder.define(DATA_ARCHETYPE, "");
         builder.define(DATA_TIER, 0);
         builder.define(DATA_RADIUS, 1.5F);
         builder.define(DATA_LENGTH, 2.0F);
         builder.define(DATA_DURATION, 20);
         builder.define(DATA_COLOR, 0xFF7FD4C6);
+        builder.define(DATA_SECONDARY_COLOR, 0);
+        builder.define(DATA_ACCENT_COLOR, 0);
+        builder.define(DATA_VFX_SEED, 0);
+        builder.define(DATA_INTENSITY, 1.0F);
         builder.define(DATA_TARGET_X, 0.0F);
         builder.define(DATA_TARGET_Y, 0.0F);
         builder.define(DATA_TARGET_Z, 0.0F);
@@ -165,6 +188,55 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
 
     public void setEffectKind(String kind) {
         entityData.set(DATA_KIND, kind == null ? "yulei_bolt" : kind);
+    }
+
+    public VfxArchetype getArchetype() {
+        VfxArchetype explicit = VfxArchetype.fromNameOrNull(entityData.get(DATA_ARCHETYPE));
+        return explicit != null ? explicit : VfxArchetype.fromKind(getEffectKind());
+    }
+
+    public void setArchetype(VfxArchetype archetype) {
+        entityData.set(DATA_ARCHETYPE, archetype == null ? "" : archetype.name());
+    }
+
+    public void setArchetypeName(String name) {
+        entityData.set(DATA_ARCHETYPE, name == null ? "" : name);
+    }
+
+    public int getSecondaryColorHex() {
+        int val = entityData.get(DATA_SECONDARY_COLOR);
+        return val != 0 ? val : VfxArchetype.deriveSecondaryRgb(getColorHex());
+    }
+
+    public void setSecondaryColorHex(int color) {
+        entityData.set(DATA_SECONDARY_COLOR, color);
+    }
+
+    public int getAccentColorHex() {
+        int val = entityData.get(DATA_ACCENT_COLOR);
+        return val != 0 ? val : VfxArchetype.deriveAccentRgb(getColorHex());
+    }
+
+    public void setAccentColorHex(int color) {
+        entityData.set(DATA_ACCENT_COLOR, color);
+    }
+
+    public int getVfxSeed() {
+        int seed = entityData.get(DATA_VFX_SEED);
+        return seed != 0 ? seed : getId() * 1973 + 9277;
+    }
+
+    public void setVfxSeed(int seed) {
+        entityData.set(DATA_VFX_SEED, seed);
+    }
+
+    public float getIntensity() {
+        float v = entityData.get(DATA_INTENSITY);
+        return v > 0.0F ? v : getArchetype().defaultIntensity();
+    }
+
+    public void setIntensity(float intensity) {
+        entityData.set(DATA_INTENSITY, Math.max(0.1F, intensity));
     }
 
     public int getTierOrdinal() {
@@ -251,6 +323,14 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
         this.targetEntityUuid = uuid;
     }
 
+    public ResourceLocation getArtId() {
+        return artId;
+    }
+
+    public void setArtId(ResourceLocation artId) {
+        this.artId = artId;
+    }
+
     public void setWardHp(int wardHp) {
         this.wardHp = wardHp;
     }
@@ -262,8 +342,9 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
 
     @Override
     public AABB getBoundingBoxForCulling() {
-        double r = Math.max(getRadius(), getLength()) + 3.0;
-        return new AABB(getX() - r, getY() - 2.0, getZ() - r, getX() + r, getY() + Math.max(r, 12.0), getZ() + r);
+        double r = Math.max(getRadius(), getLength()) + 5.0;
+        double top = Math.max(r + 6.0, 26.0);
+        return new AABB(getX() - r, getY() - 3.0, getZ() - r, getX() + r, getY() + top, getZ() + r);
     }
 
     @Override
@@ -300,7 +381,12 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
             discard();
             return;
         }
-        tickServerLogic(serverLevel, owner);
+        ResourceLocation prevArt = ArtDamageHelper.pushCurrentArt(this.artId);
+        try {
+            tickServerLogic(serverLevel, owner);
+        } finally {
+            ArtDamageHelper.popCurrentArt(prevArt);
+        }
     }
 
     private ServerPlayer resolveOwner(ServerLevel level) {
@@ -397,7 +483,7 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
                 if (targetEntityUuid != null) {
                     Entity target = level.getEntity(targetEntityUuid);
                     if (target != null && target.isAlive()) {
-                        setPos(target.getX(), target.getY() + target.getBbHeight() + 0.5, target.getZ());
+                        setPos(target.getX(), target.getY() + target.getBbHeight() * 0.5, target.getZ());
                     }
                 }
             }
@@ -538,9 +624,9 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
     private void tickLihuoPhoenix(ServerLevel level, ServerPlayer owner) {
         Vec3 next = position().add(velocityVec);
         setPos(next.x, next.y, next.z);
-        if (this.tickCount % 3 == 0) {
+        if (this.tickCount % 5 == 0 && getProgress(0.0F) <= 0.70F) {
             ArtEffectEntity trail = spawn(level, owner, "lihuo_trail", ArtTier.HUALONG_HIGH,
-                    new Vec3(getX(), getY(), getZ()), 2.8F, 1.0F, 80, 0xFFFF7A3B, baseDamage * 0.28F);
+                    new Vec3(getX(), getY(), getZ()), 2.4F, 1.0F, 24, 0xFFE6531E, baseDamage * 0.28F);
             trail.setYRotDeg(getYRotDeg());
         }
         for (LivingEntity t : findEnemies(level, owner, next, getRadius(), 3.2)) {
@@ -561,7 +647,7 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
                 }
             }
         }
-        if (this.tickCount % 10 == 0 && actionTimer < 10) {
+        if (this.tickCount % 10 == 0 && actionTimer < 10 && getProgress(0.0F) <= 0.70F) {
             actionTimer++;
             double angle = level.random.nextDouble() * Mth.TWO_PI;
             double dist = Math.sqrt(level.random.nextDouble()) * (getRadius() - 2.0);
@@ -595,7 +681,7 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
     }
 
     private void tickXingheDome(ServerLevel level, ServerPlayer owner) {
-        if (this.tickCount % 4 == 0 && actionTimer < 24) {
+        if (this.tickCount % 4 == 0 && actionTimer < 24 && getProgress(0.0F) <= 0.70F) {
             actionTimer++;
             double angle = level.random.nextDouble() * Mth.TWO_PI;
             double dist = Math.sqrt(level.random.nextDouble()) * (getRadius() - 1.5);
@@ -655,23 +741,9 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
     }
 
     private void spawnAmbientParticles() {
-        String kind = getEffectKind();
-        if (this.tickCount % 3 != 0) {
-            return;
-        }
-        switch (kind) {
-            case "shenhuo_plume", "lihuo_phoenix", "lihuo_trail" ->
-                    level().addParticle(ParticleTypes.FLAME, getX(), getY() + 0.2, getZ(), 0.0, 0.03, 0.0);
-            case "xuanbing_lotus" ->
-                    level().addParticle(ParticleTypes.SNOWFLAKE, getX(), getY() + 0.4, getZ(), 0.0, 0.04, 0.0);
-            case "qinglian_sanctuary", "huichun_dew" ->
-                    level().addParticle(ParticleTypes.END_ROD, getX() + (random.nextDouble() - 0.5) * getRadius(), getY() + 0.3,
-                            getZ() + (random.nextDouble() - 0.5) * getRadius(), 0.0, 0.06, 0.0);
-            case "xinghe_dome" ->
-                    level().addParticle(ParticleTypes.FIREWORK, getX() + (random.nextDouble() - 0.5) * getRadius() * 1.4,
-                            getY() + 8.0, getZ() + (random.nextDouble() - 0.5) * getRadius() * 1.4, 0.0, -0.25, 0.0);
-            default -> {
-            }
+        ClientTickHook hook = clientTickHook;
+        if (hook != null) {
+            hook.onClientTick(this);
         }
     }
 
@@ -685,23 +757,7 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "fx_main", 0, state -> {
-            String fxId = resolveFxId(getEffectKind());
-            if (fxId == null) {
-                return PlayState.STOP;
-            }
-            EffectAnims anims = FX_ANIM_CACHE.get(fxId);
-            if (anims == null) {
-                return PlayState.STOP;
-            }
-            boolean dissipating = getProgress(0.0F) >= 0.78F;
-            if (!fxId.equals(lastAnimFxId) || dissipating != lastAnimDissipating) {
-                lastAnimFxId = fxId;
-                lastAnimDissipating = dissipating;
-                state.getController().forceAnimationReset();
-            }
-            return state.setAndContinue(dissipating ? anims.dissipate() : anims.appearLoop());
-        }));
+        controllers.add(new AnimationController<>(this, "fx_main", 0, state -> PlayState.STOP));
     }
 
     @Override

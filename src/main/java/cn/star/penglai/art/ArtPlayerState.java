@@ -28,14 +28,41 @@ public final class ArtPlayerState implements INBTSerializable<CompoundTag> {
     private int tribulationWardTicks = 0;
     private int wanxianBuffTicks = 0;
 
+    // V2 扩展瞬态战斗与法则状态
+    private int stealthTicks = 0;
+    private int trueSightNextHitTicks = 0;
+    private int iceHeartTicks = 0;
+    private int thunderDrumTicks = 0;
+    private int starFeathersTicks = 0;
+    private int starFeathersLeft = 0;
+    private int starFeatherTimer = 0;
+    private int goldenBellBurstHp = 0;
+    private int goldenBellTicks = 0;
+    private boolean goldenBellReflect = false;
+    private int whirlwindTicks = 0;
+    private int xuanjiaCounterTicks = 0;
+    private boolean xuanjiaCounterTriggered = false;
+    private int lotusStrideTicks = 0;
+    private int lotusStrideTimer = 0;
+    private int thousandPlumeTicks = 0;
+    private int thousandPlumeCharges = 0;
+    private int bloodLastStandTicks = 0;
+    private int karmaGraftTicks = 0;
+    private int tijieAvatarTicks = 0;
+    private int taixuMirrorTicks = 0;
+    private int voidFormTicks = 0;
+    private int chronosHasteTicks = 0;
+    private int dragonBodyTicks = 0;
+    private int qiankunArrayTicks = 0;
+    private int xuanwuSanctuaryTicks = 0;
+    private int wanmuHealBoostTicks = 0;
+
     private long lastHpSampleGameTime = -1;
     private final float[] hpHistory = new float[HP_HISTORY_SAMPLES];
     private int hpHistoryCursor = 0;
     private boolean hpHistoryFilled = false;
 
     private final Set<Long> claimedSteles = new HashSet<>();
-
-    // 乱古蓄力期间暂存的武器快照，不序列化
     private ItemStack pendingWeaponStack = ItemStack.EMPTY;
 
     public int weaponArtCooldownTicks() {
@@ -155,6 +182,264 @@ public final class ArtPlayerState implements INBTSerializable<CompoundTag> {
         this.wanxianBuffTicks = Math.max(0, ticks);
     }
 
+    public int stealthTicks() {
+        return stealthTicks;
+    }
+
+    public void setStealthTicks(int ticks) {
+        this.stealthTicks = Math.max(0, ticks);
+    }
+
+    public int trueSightNextHitTicks() {
+        return trueSightNextHitTicks;
+    }
+
+    public void setTrueSightNextHitTicks(int ticks) {
+        this.trueSightNextHitTicks = Math.max(0, ticks);
+    }
+
+    public int iceHeartTicks() {
+        return iceHeartTicks;
+    }
+
+    public void setIceHeartTicks(int ticks) {
+        this.iceHeartTicks = Math.max(0, ticks);
+    }
+
+    public int thunderDrumTicks() {
+        return thunderDrumTicks;
+    }
+
+    public void setThunderDrumTicks(int ticks) {
+        this.thunderDrumTicks = Math.max(0, ticks);
+    }
+
+    public int starFeathersTicks() {
+        return starFeathersTicks;
+    }
+
+    public int starFeathersLeft() {
+        return starFeathersLeft;
+    }
+
+    public void startStarFeathers(int count, int durationTicks) {
+        this.starFeathersLeft = Math.max(0, count);
+        this.starFeathersTicks = Math.max(0, durationTicks);
+        this.starFeatherTimer = 10;
+    }
+
+    public boolean tryFireStarFeather() {
+        if (starFeathersTicks <= 0 || starFeathersLeft <= 0 || starFeatherTimer > 0) {
+            return false;
+        }
+        starFeathersLeft--;
+        starFeatherTimer = 14;
+        if (starFeathersLeft == 0) {
+            starFeathersTicks = 0;
+        }
+        return true;
+    }
+
+    public int goldenBellTicks() {
+        return goldenBellTicks;
+    }
+
+    public int goldenBellBurstHp() {
+        return goldenBellBurstHp;
+    }
+
+    public boolean goldenBellReflect() {
+        return goldenBellReflect;
+    }
+
+    public void setGoldenBell(int durationTicks, int burstDamage, boolean reflect) {
+        this.goldenBellTicks = Math.max(0, durationTicks);
+        this.goldenBellBurstHp = burstDamage;
+        this.goldenBellReflect = reflect;
+    }
+
+    public void clearGoldenBell() {
+        this.goldenBellTicks = 0;
+        this.goldenBellBurstHp = 0;
+        this.goldenBellReflect = false;
+    }
+
+    public int whirlwindTicks() {
+        return whirlwindTicks;
+    }
+
+    public void setWhirlwindTicks(int ticks) {
+        this.whirlwindTicks = Math.max(0, ticks);
+    }
+
+    public int xuanjiaCounterTicks() {
+        return xuanjiaCounterTicks;
+    }
+
+    public boolean xuanjiaCounterTriggered() {
+        return xuanjiaCounterTriggered;
+    }
+
+    public void startXuanjiaCounter(int ticks) {
+        this.xuanjiaCounterTicks = Math.max(0, ticks);
+        this.xuanjiaCounterTriggered = false;
+    }
+
+    public void markXuanjiaTriggered() {
+        this.xuanjiaCounterTriggered = true;
+        this.xuanjiaCounterTicks = 0;
+    }
+
+    public int lotusStrideTicks() {
+        return lotusStrideTicks;
+    }
+
+    public int lotusStrideTimer() {
+        return lotusStrideTimer;
+    }
+
+    public void setLotusStrideTicks(int ticks) {
+        this.lotusStrideTicks = Math.max(0, ticks);
+        this.lotusStrideTimer = 10;
+    }
+
+    public void setLotusStrideTimer(int ticks) {
+        this.lotusStrideTimer = Math.max(0, ticks);
+    }
+
+    public int thousandPlumeTicks() {
+        return thousandPlumeTicks;
+    }
+
+    public int thousandPlumeCharges() {
+        return thousandPlumeTicks > 0 ? thousandPlumeCharges : 0;
+    }
+
+    public void setThousandPlume(int durationTicks, int charges) {
+        this.thousandPlumeTicks = Math.max(0, durationTicks);
+        this.thousandPlumeCharges = Math.max(0, charges);
+    }
+
+    public boolean consumeThousandPlumeCharge() {
+        if (thousandPlumeTicks <= 0 || thousandPlumeCharges <= 0) {
+            return false;
+        }
+        thousandPlumeCharges--;
+        if (thousandPlumeCharges == 0) {
+            thousandPlumeTicks = 0;
+        }
+        return true;
+    }
+
+    public int bloodLastStandTicks() {
+        return bloodLastStandTicks;
+    }
+
+    public void setBloodLastStandTicks(int ticks) {
+        this.bloodLastStandTicks = Math.max(0, ticks);
+    }
+
+    public int karmaGraftTicks() {
+        return karmaGraftTicks;
+    }
+
+    public void setKarmaGraftTicks(int ticks) {
+        this.karmaGraftTicks = Math.max(0, ticks);
+    }
+
+    public int tijieAvatarTicks() {
+        return tijieAvatarTicks;
+    }
+
+    public void setTijieAvatarTicks(int ticks) {
+        this.tijieAvatarTicks = Math.max(0, ticks);
+    }
+
+    public int taixuMirrorTicks() {
+        return taixuMirrorTicks;
+    }
+
+    public void setTaixuMirrorTicks(int ticks) {
+        this.taixuMirrorTicks = Math.max(0, ticks);
+    }
+
+    public int voidFormTicks() {
+        return voidFormTicks;
+    }
+
+    public void setVoidFormTicks(int ticks) {
+        this.voidFormTicks = Math.max(0, ticks);
+    }
+
+    public int chronosHasteTicks() {
+        return chronosHasteTicks;
+    }
+
+    public void setChronosHasteTicks(int ticks) {
+        this.chronosHasteTicks = Math.max(0, ticks);
+    }
+
+    public int dragonBodyTicks() {
+        return dragonBodyTicks;
+    }
+
+    public void setDragonBodyTicks(int ticks) {
+        this.dragonBodyTicks = Math.max(0, ticks);
+    }
+
+    public int qiankunArrayTicks() {
+        return qiankunArrayTicks;
+    }
+
+    public void setQiankunArrayTicks(int ticks) {
+        this.qiankunArrayTicks = Math.max(0, ticks);
+    }
+
+    public int xuanwuSanctuaryTicks() {
+        return xuanwuSanctuaryTicks;
+    }
+
+    public void setXuanwuSanctuaryTicks(int ticks) {
+        this.xuanwuSanctuaryTicks = Math.max(0, ticks);
+    }
+
+    public int wanmuHealBoostTicks() {
+        return wanmuHealBoostTicks;
+    }
+
+    public void setWanmuHealBoostTicks(int ticks) {
+        this.wanmuHealBoostTicks = Math.max(0, ticks);
+    }
+
+    public void clearTransientCombatState() {
+        pendingWeaponStack = ItemStack.EMPTY;
+        stealthTicks = 0;
+        trueSightNextHitTicks = 0;
+        iceHeartTicks = 0;
+        thunderDrumTicks = 0;
+        starFeathersTicks = 0;
+        starFeathersLeft = 0;
+        goldenBellTicks = 0;
+        goldenBellBurstHp = 0;
+        goldenBellReflect = false;
+        whirlwindTicks = 0;
+        xuanjiaCounterTicks = 0;
+        xuanjiaCounterTriggered = false;
+        lotusStrideTicks = 0;
+        thousandPlumeTicks = 0;
+        thousandPlumeCharges = 0;
+        bloodLastStandTicks = 0;
+        karmaGraftTicks = 0;
+        tijieAvatarTicks = 0;
+        taixuMirrorTicks = 0;
+        voidFormTicks = 0;
+        chronosHasteTicks = 0;
+        dragonBodyTicks = 0;
+        qiankunArrayTicks = 0;
+        xuanwuSanctuaryTicks = 0;
+        wanmuHealBoostTicks = 0;
+    }
+
     public void tickTimers() {
         if (weaponArtCooldownTicks > 0) weaponArtCooldownTicks--;
         if (douzhanTicks > 0) douzhanTicks--;
@@ -173,6 +458,39 @@ public final class ArtPlayerState implements INBTSerializable<CompoundTag> {
                 shieldHp = 0;
             }
         }
+        if (stealthTicks > 0) stealthTicks--;
+        if (trueSightNextHitTicks > 0) trueSightNextHitTicks--;
+        if (iceHeartTicks > 0) iceHeartTicks--;
+        if (thunderDrumTicks > 0) thunderDrumTicks--;
+        if (starFeathersTicks > 0) starFeathersTicks--;
+        if (starFeatherTimer > 0) starFeatherTimer--;
+        if (goldenBellTicks > 0) {
+            goldenBellTicks--;
+            if (goldenBellTicks == 0) {
+                goldenBellBurstHp = 0;
+                goldenBellReflect = false;
+            }
+        }
+        if (whirlwindTicks > 0) whirlwindTicks--;
+        if (xuanjiaCounterTicks > 0) xuanjiaCounterTicks--;
+        if (lotusStrideTicks > 0) lotusStrideTicks--;
+        if (lotusStrideTimer > 0) lotusStrideTimer--;
+        if (thousandPlumeTicks > 0) {
+            thousandPlumeTicks--;
+            if (thousandPlumeTicks == 0) {
+                thousandPlumeCharges = 0;
+            }
+        }
+        if (bloodLastStandTicks > 0) bloodLastStandTicks--;
+        if (karmaGraftTicks > 0) karmaGraftTicks--;
+        if (tijieAvatarTicks > 0) tijieAvatarTicks--;
+        if (taixuMirrorTicks > 0) taixuMirrorTicks--;
+        if (voidFormTicks > 0) voidFormTicks--;
+        if (chronosHasteTicks > 0) chronosHasteTicks--;
+        if (dragonBodyTicks > 0) dragonBodyTicks--;
+        if (qiankunArrayTicks > 0) qiankunArrayTicks--;
+        if (xuanwuSanctuaryTicks > 0) xuanwuSanctuaryTicks--;
+        if (wanmuHealBoostTicks > 0) wanmuHealBoostTicks--;
     }
 
     public void recordHealthSample(long gameTime, float health) {

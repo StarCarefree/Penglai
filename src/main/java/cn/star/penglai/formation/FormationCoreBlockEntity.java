@@ -24,6 +24,17 @@ import org.joml.Vector3f;
 import java.util.List;
 
 public class FormationCoreBlockEntity extends BlockEntity {
+    @FunctionalInterface
+    public interface ClientTickHook {
+        void onClientTick(FormationCoreBlockEntity blockEntity);
+    }
+
+    private static volatile ClientTickHook clientTickHook;
+
+    public static void setClientTickHook(ClientTickHook hook) {
+        clientTickHook = hook;
+    }
+
     public static final int MAX_SPIRIT_STONES = 64;
     private static final int OVERCLOCK_CYCLE_TICKS = 12_000;
 
@@ -186,8 +197,21 @@ public class FormationCoreBlockEntity extends BlockEntity {
         }
     }
 
+    public int getClientTickCount() {
+        return this.tickCounter;
+    }
+
     public static void clientTick(Level level, BlockPos pos, BlockState state, FormationCoreBlockEntity be) {
-        if (!be.isActive() || be.formationType == null || level.random.nextInt(5) != 0) {
+        be.tickCounter++;
+        if (!be.isActive() || be.formationType == null) {
+            return;
+        }
+        ClientTickHook hook = clientTickHook;
+        if (hook != null) {
+            hook.onClientTick(be);
+            return;
+        }
+        if (level.random.nextInt(5) != 0) {
             return;
         }
         int rgb = be.formationType.colorRgb();

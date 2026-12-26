@@ -116,9 +116,11 @@ public class LuoxingSpiritBowItem extends BowItem implements GeoItem {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("tooltip.penglai.luoxing_spirit_bow").withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.translatable("tooltip.penglai.luoxing_spirit_bow.shift").withStyle(ChatFormatting.DARK_AQUA));
-        if (WeaponArtBridge.hasWeaponArt(stack)) {
-            tooltip.add(Component.translatable("tooltip.penglai.equip.imprinted_generic").withStyle(ChatFormatting.GOLD));
+        if (flag.hasShiftDown()) {
+            tooltip.add(Component.translatable("tooltip.penglai.luoxing_spirit_bow.shift").withStyle(ChatFormatting.DARK_AQUA));
+        } else {
+            tooltip.add(Component.translatableWithFallback("tooltip.penglai.hold_shift", "[按住 Shift 查看详情]")
+                    .withStyle(ChatFormatting.DARK_GRAY));
         }
     }
 

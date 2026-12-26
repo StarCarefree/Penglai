@@ -1,0 +1,59 @@
+{
+  "type": "minecraft:flower",
+  "config": {
+    "feature": {
+      "feature": {
+        "type": "minecraft:simple_block",
+        "config": {
+          "to_place": {
+            "type": "minecraft:weighted_state_provider",
+            "entries": [
+              {
+                "data": {
+                  "Name": "penglai:immortal_palace_agarwood"
+                },
+                "weight": 3
+              },
+              {
+                "data": {
+                  "Name": "penglai:bell_chime_grass"
+                },
+                "weight": 3
+              },
+              {
+                "data": {
+                  "Name": "penglai:ginkgo_golden_fruit"
+                },
+                "weight": 2
+              },
+              {
+                "data": {
+                  "Name": "penglai:purple_thunder_dendrobium"
+                },
+                "weight": 2
+              },
+              {
+                "data": {
+                  "Name": "penglai:jade_vein_fungus"
+                },
+                "weight": 2
+              }
+            ]
+          }
+        }
+      },
+      "placement": [
+        {
+          "type": "minecraft:block_predicate_filter",
+          "predicate": {
+            "type": "minecraft:matching_blocks",
+            "blocks": "minecraft:air"
+          }
+        }
+      ]
+    },
+    "tries": 2,
+    "xz_spread": 2,
+    "y_spread": 2
+  }
+}

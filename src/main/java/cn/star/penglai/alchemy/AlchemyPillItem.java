@@ -42,11 +42,27 @@ public class AlchemyPillItem extends Item {
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         // 丹药不依赖原版 FoodProperties，确保满饱食度或活炼囚禁时也能随时吞服
         ItemStack stack = player.getItemInHand(hand);
-        if (player.getCooldowns().isOnCooldown(this)) {
+        if (player.getCooldowns().isOnCooldown(this) || !canStartUse(level, player)) {
             return InteractionResultHolder.fail(stack);
         }
         player.startUsingItem(hand);
         return InteractionResultHolder.consume(stack);
+    }
+
+    protected boolean canStartUse(Level level, Player player) {
+        return true;
+    }
+
+    protected int useTicks() {
+        return useTicks;
+    }
+
+    protected int cooldownTicks() {
+        return cooldownTicks;
+    }
+
+    protected String tooltipKey() {
+        return tooltipKey;
     }
 
     @Override
@@ -86,6 +102,10 @@ public class AlchemyPillItem extends Item {
         if (cooldownTicks > 0) {
             tooltip.add(Component.translatable("tooltip.penglai.pill.cooldown", cooldownTicks / 20)
                     .withStyle(ChatFormatting.GRAY));
+        }
+        if (flag.hasShiftDown()) {
+            tooltip.add(Component.translatable("tooltip.penglai.pill.shift_hint",
+                    String.format("%.1f", useTicks / 20.0)).withStyle(ChatFormatting.DARK_GRAY));
         }
     }
 }

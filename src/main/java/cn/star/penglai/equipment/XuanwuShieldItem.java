@@ -118,6 +118,11 @@ public class XuanwuShieldItem extends ShieldItem implements GeoItem {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("tooltip.penglai.xuanwu_zhenyue_shield").withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.translatable("tooltip.penglai.xuanwu_zhenyue_shield.parry").withStyle(ChatFormatting.AQUA));
+        if (flag.hasShiftDown()) {
+            tooltip.add(Component.translatable("tooltip.penglai.xuanwu_zhenyue_shield.shift").withStyle(ChatFormatting.AQUA));
+        } else {
+            tooltip.add(Component.translatableWithFallback("tooltip.penglai.hold_shift", "[按住 Shift 查看详情]")
+                    .withStyle(ChatFormatting.DARK_GRAY));
+        }
     }
 }

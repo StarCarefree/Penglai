@@ -253,6 +253,18 @@ public final class PenglaiFarmItems {
         en.accept("tooltip.penglai.herb.tier.immortal", "Immortal Herb");
         zh.accept("tooltip.penglai.herb.tier.saint", "无上圣药");
         en.accept("tooltip.penglai.herb.tier.saint", "Saint Herb");
+        zh.accept("tooltip.penglai.herb.line.incomplete", "残损药株 · 炼化 +%s 修为");
+        en.accept("tooltip.penglai.herb.line.incomplete", "Incomplete Herb · Refine +%s Exp");
+        zh.accept("tooltip.penglai.herb.line.immortal", "完整仙药 · 炼化 +%s 修为");
+        en.accept("tooltip.penglai.herb.line.immortal", "Immortal Herb · Refine +%s Exp");
+        zh.accept("tooltip.penglai.herb.line.saint", "无上圣药 · 炼化 +%s 修为");
+        en.accept("tooltip.penglai.herb.line.saint", "Saint Herb · Refine +%s Exp");
+        zh.accept("tooltip.penglai.herb.detail.incomplete", "种入药田灵壤可复生为完整药株，亦可直接入丹或炼化");
+        en.accept("tooltip.penglai.herb.detail.incomplete", "Grow on Spirit Farmland to revive, or use in alchemy/refining.");
+        zh.accept("tooltip.penglai.herb.detail.immortal", "天地化形大药；用于炼制破厄/仙丹或长按吸纳海量修为");
+        en.accept("tooltip.penglai.herb.detail.immortal", "Use for high-tier pills or hold RC to absorb vast Exp.");
+        zh.accept("tooltip.penglai.herb.detail.saint", "蓬莱绝巅圣物；用于终局渡劫仙丹或长按吸纳圣道修为");
+        en.accept("tooltip.penglai.herb.detail.saint", "Endgame sacred herb for tribulation pills or massive Exp.");
         zh.accept("tooltip.penglai.herb.plantable", "右键种植于灵苔土或药田灵壤");
         en.accept("tooltip.penglai.herb.plantable", "Right-click Spirit Moss Soil or Spirit Farmland to plant");
     }

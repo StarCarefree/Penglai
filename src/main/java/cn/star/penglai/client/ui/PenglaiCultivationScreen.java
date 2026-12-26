@@ -1,6 +1,9 @@
 package cn.star.penglai.client.ui;
 
+import cn.star.penglai.alchemy.AlchemyRecipe;
+import cn.star.penglai.alchemy.AlchemyRecipeRegistry;
 import cn.star.penglai.art.AbstractPenglaiArt;
+import cn.star.penglai.art.ArtTier;
 import cn.star.penglai.art.PenglaiArtRegistry;
 import cn.star.penglai.client.PenglaiClientState;
 import cn.star.penglai.client.PenglaiKeybinds;
@@ -11,15 +14,23 @@ import cn.star.penglai.cultivation.CultivationStage;
 import cn.star.penglai.network.PenglaiNetwork;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 public final class PenglaiCultivationScreen extends Screen {
     private static final int BASE_W = 360;
@@ -35,8 +46,14 @@ public final class PenglaiCultivationScreen extends Screen {
     private static final int DETAIL_Y = 88;
     private static final int DETAIL_H = 76;
     private static final int ACTION_Y = 166;
-    private static final int ART_VISIBLE_ROWS = 4;
-    private static final int ART_ROW_H = 17;
+    private static final int FILTER_BAR_H = 15;
+    private static final int LIST_TOP_OFFSET = 18;
+    private static final int LIST_VISIBLE_ROWS = 3;
+    private static final int LIST_ROW_H = 18;
+    private static final int SCROLL_TRACK_X_OFF = 9;
+    private static final int SCROLL_TRACK_W = 4;
+    private static final int SCROLL_TRACK_TOP_OFF = 25;
+    private static final int SCROLL_TRACK_BOTTOM_PAD = 10;
     private static final int REALM_BTN_W = 88;
 
     private enum Tab {
@@ -51,6 +68,67 @@ public final class PenglaiCultivationScreen extends Screen {
         }
     }
 
+    private enum ArtFilter {
+        ALL("gui.penglai.arts.filter.all", "全部", null),
+        DAOGONG("gui.penglai.arts.filter.daogong", "道宫", ArtTier.DAOGONG_MINOR),
+        SIJI("gui.penglai.arts.filter.siji", "四极", ArtTier.SIJI_WEAPON),
+        HUALONG("gui.penglai.arts.filter.hualong", "化龙", ArtTier.HUALONG_HIGH),
+        XIANTAI("gui.penglai.arts.filter.xiantai", "仙台", ArtTier.XIANTAI_IMMORTAL);
+
+        final String labelKey;
+        final String fallback;
+        final ArtTier tier;
+
+        ArtFilter(String labelKey, String fallback, ArtTier tier) {
+            this.labelKey = labelKey;
+            this.fallback = fallback;
+            this.tier = tier;
+        }
+
+        boolean matches(ArtTier candidate) {
+            if (tier == null) {
+                return true;
+            }
+            if (this == XIANTAI) {
+                return candidate == ArtTier.XIANTAI_IMMORTAL || candidate == ArtTier.SPECIAL_SECRET;
+            }
+            return candidate == tier;
+        }
+    }
+
+    private enum PillCategory {
+        ALL("gui.penglai.alchemy.cat.all", "全部"),
+        BREAKTHROUGH("gui.penglai.alchemy.cat.breakthrough", "破境"),
+        HEALING("gui.penglai.alchemy.cat.healing", "疗伤"),
+        COMBAT("gui.penglai.alchemy.cat.combat", "攻伐"),
+        DEFENSE("gui.penglai.alchemy.cat.defense", "护道"),
+        SENSE("gui.penglai.alchemy.cat.sense", "灵识"),
+        MISC("gui.penglai.alchemy.cat.misc", "奇效");
+
+        final String labelKey;
+        final String fallback;
+
+        PillCategory(String labelKey, String fallback) {
+            this.labelKey = labelKey;
+            this.fallback = fallback;
+        }
+    }
+
+    private record RecipeEntry(
+            ItemStack outputStack,
+            String displayName,
+            PillCategory category,
+            String categoryLabel,
+            int expBonus,
+            String shortIngredients,
+            List<Component> tooltipLines
+    ) {
+    }
+
+    private static final ArtFilter[] ART_FILTERS = ArtFilter.values();
+    private static final PillCategory[] PILL_CATEGORIES = PillCategory.values();
+    private static final Map<String, PillCategory> PILL_CATEGORY_MAP = buildPillCategoryMap();
+
     private static final CultivationMajorRealm[] LADDER_REALMS = {
             CultivationMajorRealm.LUNHAI,
             CultivationMajorRealm.DAOGONG,
@@ -62,8 +140,40 @@ public final class PenglaiCultivationScreen extends Screen {
     private Tab activeTab = Tab.REALM;
     private int previewStageIndex = 0;
     private int selectedArtSlot = 0;
+    private ArtFilter artFilter = ArtFilter.ALL;
     private int artScrollOffset = 0;
+    private PillCategory pillCategory = PillCategory.ALL;
+    private int recipeScrollOffset = 0;
     private List<Component> pendingTooltip = null;
+
+    // 复用列表与筛选布局数组，避免在 render 中逐帧堆分配
+    private String cachedLangCode = "";
+    private Set<ResourceLocation> cachedLearnedSnapshot = Set.of();
+    private ArtFilter cachedArtFilter = null;
+    private final List<ResourceLocation> filteredLearnedArts = new ArrayList<>();
+    private final Map<ResourceLocation, List<Component>> artTooltipCache = new HashMap<>();
+    private ResourceLocation lastTipArtId = null;
+    private int lastTipSlot = -1;
+    private List<Component> lastTipLines = List.of();
+
+    private int cachedRecipeSourceSize = -1;
+    private boolean cachedRecipeWithPlayer = false;
+    private final List<RecipeEntry> cachedRecipeEntries = new ArrayList<>();
+    private PillCategory cachedPillCategory = null;
+    private final List<RecipeEntry> filteredRecipes = new ArrayList<>();
+
+    private final int[] artFilterX = new int[ART_FILTERS.length];
+    private final int[] artFilterW = new int[ART_FILTERS.length];
+    private final String[] artFilterLabels = new String[ART_FILTERS.length];
+    private int cachedArtFilterW = -1;
+
+    private final int[] pillCatX = new int[PILL_CATEGORIES.length];
+    private final int[] pillCatW = new int[PILL_CATEGORIES.length];
+    private final String[] pillCatLabels = new String[PILL_CATEGORIES.length];
+    private int cachedPillCatW = -1;
+
+    private boolean draggingArtScroll = false;
+    private boolean draggingRecipeScroll = false;
 
     private long openStartMs = -1L;
     private boolean finishOpening = false;
@@ -383,67 +493,58 @@ public final class PenglaiCultivationScreen extends Screen {
 
         int detX = sx;
         int detY = sy + DETAIL_Y;
-        List<ResourceLocation> learned = new ArrayList<>(data.learnedArts());
-        if (learned.isEmpty()) {
+        ensureLocaleCaches();
+        ensureFilteredArts(data.learnedArts());
+        ensureArtFilterLayout(detX, d);
+        renderArtFilterBar(g, detX, detY, d, data.learnedArts().size(), filteredLearnedArts.size(), mouseX, mouseY);
+
+        if (data.learnedArts().isEmpty()) {
             drawClampedLine(g, Component.translatable("gui.penglai.arts.list_empty_1").getString(),
-                    detX + 10, detY + 18, d - 20, PenglaiUiPalette.TEXT_SECONDARY);
+                    detX + 10, detY + 28, d - 20, PenglaiUiPalette.TEXT_SECONDARY);
             drawClampedLine(g, Component.translatable("gui.penglai.arts.list_empty_2").getString(),
-                    detX + 10, detY + 36, d - 20, PenglaiUiPalette.JADE_INK);
+                    detX + 10, detY + 46, d - 20, PenglaiUiPalette.JADE_INK);
+        } else if (filteredLearnedArts.isEmpty()) {
+            drawClampedLine(g, Component.translatableWithFallback("gui.penglai.arts.filter_empty",
+                            "当前品阶暂无已习得术法").getString(),
+                    detX + 10, detY + 36, d - 20, PenglaiUiPalette.TEXT_SECONDARY);
         } else {
-            int maxOffset = Math.max(0, learned.size() - ART_VISIBLE_ROWS);
+            int maxOffset = Math.max(0, filteredLearnedArts.size() - LIST_VISIBLE_ROWS);
             artScrollOffset = Math.max(0, Math.min(maxOffset, artScrollOffset));
             int listW = maxOffset > 0 ? d - 18 : d - 8;
-            for (int row = 0; row < ART_VISIBLE_ROWS; row++) {
+            for (int row = 0; row < LIST_VISIBLE_ROWS; row++) {
                 int idx = artScrollOffset + row;
-                if (idx >= learned.size()) {
+                if (idx >= filteredLearnedArts.size()) {
                     break;
                 }
-                ResourceLocation id = learned.get(idx);
-                int ry = detY + 4 + row * ART_ROW_H;
-                boolean hov = hit(mouseX, mouseY, detX + 4, ry, listW, 16);
+                ResourceLocation id = filteredLearnedArts.get(idx);
+                int ry = detY + LIST_TOP_OFFSET + row * LIST_ROW_H;
+                boolean hov = hit(mouseX, mouseY, detX + 4, ry, listW, LIST_ROW_H - 1);
                 if (hov) {
-                    g.fill(detX + 4, ry, detX + 4 + listW, ry + 16,
+                    g.fill(detX + 4, ry, detX + 4 + listW, ry + LIST_ROW_H - 1,
                             PenglaiUiPalette.withAlpha(PenglaiUiPalette.JADE_LIGHT, 0.55F));
                 }
-                PenglaiUiRenderer.drawArtIcon(g, this.font, id, detX + 6, ry, 16, 1.0F);
+                PenglaiUiRenderer.drawArtIcon(g, this.font, id, detX + 6, ry + 1, 16, 1.0F);
 
                 Optional<AbstractPenglaiArt> artOpt = PenglaiArtRegistry.get(id);
                 String name = artOpt.map(a -> a.displayName().getString()).orElse(id.getPath());
                 int equippedSlot = findEquippedSlot(data, id);
                 String tag = equippedSlot >= 0
                         ? Component.translatable("gui.penglai.arts.equipped_badge", equippedSlot + 1).getString()
-                        : artOpt.map(a -> Component.translatable(a.tier().translationKey()).getString()).orElse("");
+                        : artOpt.map(a -> formatTierAndCd(a)).orElse("");
                 int tagW = tag.isEmpty() ? 0 : this.font.width(tag);
                 int tagColor = equippedSlot >= 0 ? PenglaiUiPalette.CINNABAR : PenglaiUiPalette.TEXT_SECONDARY;
                 if (!tag.isEmpty()) {
-                    g.drawString(this.font, tag, detX + 4 + listW - tagW - 4, ry + 4, tagColor, false);
+                    g.drawString(this.font, tag, detX + 4 + listW - tagW - 4, ry + 5, tagColor, false);
                 }
-                drawClampedLine(g, name, detX + 26, ry + 4, Math.max(20, listW - tagW - 32), PenglaiUiPalette.TEXT_PRIMARY);
+                drawClampedLine(g, name, detX + 26, ry + 5, Math.max(20, listW - tagW - 32), PenglaiUiPalette.TEXT_PRIMARY);
 
                 if (hov) {
-                    List<Component> tip = new ArrayList<>();
-                    if (artOpt.isPresent()) {
-                        AbstractPenglaiArt art = artOpt.get();
-                        tip.add(art.displayName().copy().withStyle(ChatFormatting.GOLD));
-                        tip.add(Component.translatable(art.tier().translationKey()).withStyle(ChatFormatting.AQUA));
-                        tip.add(Component.translatable(art.descTranslationKey()).withStyle(ChatFormatting.GRAY));
-                        tip.add(Component.translatable("gui.penglai.arts.click_to_equip", selectedArtSlot + 1)
-                                .withStyle(ChatFormatting.GREEN));
-                    } else {
-                        tip.add(Component.literal(id.toString()).withStyle(ChatFormatting.GRAY));
-                    }
-                    pendingTooltip = tip;
+                    pendingTooltip = getArtTooltip(id, artOpt);
                 }
             }
             if (maxOffset > 0) {
-                int indX = detX + d - 12;
-                g.drawString(this.font, "▲", indX, detY + 6,
-                        artScrollOffset > 0 ? PenglaiUiPalette.TEXT_PRIMARY : PenglaiUiPalette.RULE_LIGHT, false);
-                String posStr = (artScrollOffset + 1) + "/" + learned.size();
-                g.drawString(this.font, posStr, detX + d - this.font.width(posStr) - 3, detY + 34,
-                        PenglaiUiPalette.TEXT_SECONDARY, false);
-                g.drawString(this.font, "▼", indX, detY + DETAIL_H - 14,
-                        artScrollOffset < maxOffset ? PenglaiUiPalette.TEXT_PRIMARY : PenglaiUiPalette.RULE_LIGHT, false);
+                renderScrollbar(g, detX + d - SCROLL_TRACK_X_OFF, detY, artScrollOffset, maxOffset,
+                        filteredLearnedArts.size(), mouseX, mouseY);
             }
         }
 
@@ -491,11 +592,11 @@ public final class PenglaiCultivationScreen extends Screen {
         int railX = sx;
         int railY = sy + RITUAL_Y;
 
-        int rulerX = railX + 10;
-        int rulerY = railY + 22;
-        int rulerW = d - 20;
+        int rulerX = railX + 6;
+        int rulerY = railY + 15;
+        int rulerW = d - 12;
         g.drawString(this.font, Component.translatable("gui.penglai.alchemy.rate_title").getString(),
-                rulerX, railY + 6, PenglaiUiPalette.TEXT_PRIMARY, false);
+                rulerX, railY + 3, PenglaiUiPalette.TEXT_PRIMARY, false);
         int baseRate = data.alchemyCodexLearned() ? data.stage().alchemySuccessPercent() : 0;
         int formBonus = data.alchemyCodexLearned() ? data.alchemyFormationBonus() : 0;
         int pillBonus = data.alchemyCodexLearned() ? data.alchemyPillBonus() : 0;
@@ -508,57 +609,91 @@ public final class PenglaiCultivationScreen extends Screen {
         int pityBonus = maxPity * 15;
         int rate = data.alchemyCodexLearned() ? Math.min(99, Math.max(5, baseRate + formBonus + pillBonus)) : 0;
         String rateStr = rate + "%";
-        g.drawString(this.font, rateStr, rulerX + rulerW - this.font.width(rateStr), railY + 6, PenglaiUiPalette.CINNABAR, false);
+        g.drawString(this.font, rateStr, rulerX + rulerW - this.font.width(rateStr), railY + 3, PenglaiUiPalette.CINNABAR, false);
 
         g.fill(rulerX, rulerY, rulerX + rulerW, rulerY + 6, PenglaiUiPalette.OUTLINE);
         g.fill(rulerX + 1, rulerY + 1, rulerX + rulerW - 1, rulerY + 5, PenglaiUiPalette.SILK);
         for (int pct = 0; pct <= 100; pct += 5) {
             int tx = rulerX + (int) Math.round(pct * (rulerW - 1) / 100.0);
-            int th = (pct % 20 == 0) ? 5 : 2;
+            int th = (pct % 20 == 0) ? 4 : 2;
             g.fill(tx, rulerY + 6, tx + 1, rulerY + 6 + th,
                     pct % 20 == 0 ? PenglaiUiPalette.RULE_DARK : PenglaiUiPalette.RULE_LIGHT);
         }
         int x80 = rulerX + (int) Math.round(80 * (rulerW - 1) / 100.0);
         int x99 = rulerX + (int) Math.round(99 * (rulerW - 1) / 100.0);
-        g.drawString(this.font, "80%", x80 - 9, rulerY + 13,
+        g.drawString(this.font, "80%", x80 - 9, rulerY + 11,
                 PenglaiUiPalette.realmInkColor(CultivationMajorRealm.HUALONG), false);
-        g.drawString(this.font, "99%", x99 - 14, rulerY + 13,
+        g.drawString(this.font, "99%", x99 - 14, rulerY + 11,
                 PenglaiUiPalette.realmInkColor(CultivationMajorRealm.XIANTAI), false);
 
         int needleX = rulerX + (int) Math.round(rate * (rulerW - 1) / 100.0);
-        g.fill(needleX, rulerY - 3, needleX + 1, rulerY + 8, PenglaiUiPalette.CINNABAR);
+        g.fill(needleX, rulerY - 2, needleX + 1, rulerY + 8, PenglaiUiPalette.CINNABAR);
 
         String breakdown = Component.translatable("gui.penglai.alchemy.rate_breakdown",
                 baseRate, formBonus, pillBonus, pityBonus).getString();
-        drawClampedLine(g, breakdown, rulerX, railY + 49, rulerW,
+        drawClampedLine(g, breakdown, rulerX, railY + 35, rulerW,
                 (formBonus > 0 || pillBonus > 0 || pityBonus > 0) ? PenglaiUiPalette.JADE_INK : PenglaiUiPalette.TEXT_SECONDARY);
+
+        String codexStr = Component.translatable(data.alchemyCodexLearned()
+                ? "gui.penglai.alchemy.codex_yes" : "gui.penglai.alchemy.codex_no").getString();
+        int codexW = this.font.width(codexStr);
+        g.drawString(this.font, codexStr, rulerX + rulerW - codexW, railY + 48,
+                data.alchemyCodexLearned() ? PenglaiUiPalette.JADE_INK : PenglaiUiPalette.CINNABAR, false);
+        int dotCol = data.passivelyAbsorbing() ? PenglaiUiPalette.JADE_INK : PenglaiUiPalette.RULE_DARK;
+        g.fill(rulerX, railY + 50, rulerX + 4, railY + 54, dotCol);
+        String envStr = Component.translatable("zone.penglai." + data.ringZoneKey()).getString()
+                + " · " + (int) Math.round(data.spiritDensity() * 100.0) + "%";
+        drawClampedLine(g, envStr, rulerX + 7, railY + 48, Math.max(40, rulerW - codexW - 14),
+                PenglaiUiPalette.TEXT_SECONDARY);
 
         int detX = sx;
         int detY = sy + DETAIL_Y;
-        int cx = detX + 38;
-        int cy = detY + 38;
-        String zone = data.ringZoneKey();
-        boolean inPenglai = data.inPenglai();
-        int idleRing = PenglaiUiPalette.RULE_LIGHT;
-        drawOctagonRing(g, cx, cy, 30, inPenglai && zone.contains("outer") ? PenglaiUiPalette.JADE_SHADE : idleRing);
-        drawOctagonRing(g, cx, cy, 20, inPenglai && zone.contains("inner") ? PenglaiUiPalette.JADE_INK : idleRing);
-        drawOctagonRing(g, cx, cy, 10, inPenglai && zone.contains("core") ? PenglaiUiPalette.CINNABAR : idleRing);
-        g.fill(cx - 2, cy - 2, cx + 2, cy + 2, inPenglai ? PenglaiUiPalette.CINNABAR : PenglaiUiPalette.RULE_DARK);
+        ensureLocaleCaches();
+        ensureRecipeCatalog();
+        ensurePillCatLayout(detX, d);
+        renderPillCatBar(g, detX, detY, d, filteredRecipes.size(), mouseX, mouseY);
 
-        int rx = detX + 80;
-        int rw = d - 86;
-        drawClampedLine(g, Component.translatable("gui.penglai.alchemy.zone",
-                Component.translatable("zone.penglai." + zone).getString()).getString(),
-                rx, detY + 9, rw, PenglaiUiPalette.TEXT_PRIMARY);
-        drawClampedLine(g, Component.translatable("gui.penglai.alchemy.spirit",
-                (int) Math.round(data.spiritDensity() * 100.0)).getString(),
-                rx, detY + 24, rw, PenglaiUiPalette.JADE_INK);
-        drawClampedLine(g, Component.translatable(data.passivelyAbsorbing()
-                ? "gui.penglai.alchemy.absorbing_on" : "gui.penglai.alchemy.absorbing_off").getString(),
-                rx, detY + 39, rw, data.passivelyAbsorbing() ? PenglaiUiPalette.JADE_INK : PenglaiUiPalette.TEXT_SECONDARY);
-        drawClampedLine(g, Component.translatable(data.alchemyCodexLearned()
-                ? "gui.penglai.alchemy.codex_yes" : "gui.penglai.alchemy.codex_no").getString(),
-                rx, detY + 54, rw, data.alchemyCodexLearned() ? PenglaiUiPalette.JADE_INK : PenglaiUiPalette.CINNABAR);
+        if (filteredRecipes.isEmpty()) {
+            drawClampedLine(g, Component.translatableWithFallback("gui.penglai.alchemy.catalog_empty",
+                            "当前分类暂无丹方").getString(),
+                    detX + 10, detY + 36, d - 20, PenglaiUiPalette.TEXT_SECONDARY);
+        } else {
+            int maxOffset = Math.max(0, filteredRecipes.size() - LIST_VISIBLE_ROWS);
+            recipeScrollOffset = Math.max(0, Math.min(maxOffset, recipeScrollOffset));
+            int listW = maxOffset > 0 ? d - 18 : d - 8;
+            for (int row = 0; row < LIST_VISIBLE_ROWS; row++) {
+                int idx = recipeScrollOffset + row;
+                if (idx >= filteredRecipes.size()) {
+                    break;
+                }
+                RecipeEntry entry = filteredRecipes.get(idx);
+                int ry = detY + LIST_TOP_OFFSET + row * LIST_ROW_H;
+                boolean hov = hit(mouseX, mouseY, detX + 4, ry, listW, LIST_ROW_H - 1);
+                if (hov) {
+                    g.fill(detX + 4, ry, detX + 4 + listW, ry + LIST_ROW_H - 1,
+                            PenglaiUiPalette.withAlpha(PenglaiUiPalette.JADE_LIGHT, 0.55F));
+                }
+                g.renderItem(entry.outputStack, detX + 6, ry + 1);
+
+                String badge = entry.categoryLabel;
+                int badgeW = this.font.width(badge);
+                g.drawString(this.font, badge, detX + 4 + listW - badgeW - 3, ry + 1,
+                        PenglaiUiPalette.JADE_INK, false);
+                drawClampedLine(g, entry.displayName, detX + 25, ry + 1,
+                        Math.max(30, listW - badgeW - 30), PenglaiUiPalette.TEXT_PRIMARY);
+
+                drawScaledClampedLine(g, entry.shortIngredients, detX + 25, ry + 10,
+                        Math.max(30, listW - 28), 0.78F, PenglaiUiPalette.TEXT_SECONDARY);
+
+                if (hov) {
+                    pendingTooltip = entry.tooltipLines;
+                }
+            }
+            if (maxOffset > 0) {
+                renderScrollbar(g, detX + d - SCROLL_TRACK_X_OFF, detY, recipeScrollOffset, maxOffset,
+                        filteredRecipes.size(), mouseX, mouseY);
+            }
+        }
 
         int actX = sx;
         int actY = sy + ACTION_Y;
@@ -642,31 +777,59 @@ public final class PenglaiCultivationScreen extends Screen {
                     return true;
                 }
             }
-            if (button == 0 && !data.learnedArts().isEmpty()) {
-                List<ResourceLocation> learned = new ArrayList<>(data.learnedArts());
-                int maxOffset = Math.max(0, learned.size() - ART_VISIBLE_ROWS);
-                artScrollOffset = Math.max(0, Math.min(maxOffset, artScrollOffset));
-                if (maxOffset > 0 && hit(mouseX, mouseY, sx + d - 16, sy + DETAIL_Y, 16, 20)) {
-                    artScrollOffset = Math.max(0, artScrollOffset - 1);
-                    return true;
-                }
-                if (maxOffset > 0 && hit(mouseX, mouseY, sx + d - 16, sy + DETAIL_Y + DETAIL_H - 20, 16, 20)) {
-                    artScrollOffset = Math.min(maxOffset, artScrollOffset + 1);
-                    return true;
-                }
-                int listW = maxOffset > 0 ? d - 18 : d - 8;
-                for (int row = 0; row < ART_VISIBLE_ROWS; row++) {
-                    int idx = artScrollOffset + row;
-                    if (idx >= learned.size()) {
-                        break;
-                    }
-                    if (hit(mouseX, mouseY, sx + 4, sy + DETAIL_Y + 4 + row * ART_ROW_H, listW, 16)) {
-                        PenglaiNetwork.sendToServer(new PenglaiNetwork.EquipArtPayload(selectedArtSlot, learned.get(idx)));
+            if (button == 0) {
+                int detY = sy + DETAIL_Y;
+                ensureLocaleCaches();
+                ensureArtFilterLayout(sx, d);
+                for (int i = 0; i < ART_FILTERS.length; i++) {
+                    if (hit(mouseX, mouseY, artFilterX[i], detY + 2, artFilterW[i], FILTER_BAR_H - 1)) {
+                        if (artFilter != ART_FILTERS[i]) {
+                            artFilter = ART_FILTERS[i];
+                            artScrollOffset = 0;
+                        }
                         return true;
+                    }
+                }
+                ensureFilteredArts(data.learnedArts());
+                if (!filteredLearnedArts.isEmpty()) {
+                    int maxOffset = Math.max(0, filteredLearnedArts.size() - LIST_VISIBLE_ROWS);
+                    artScrollOffset = Math.max(0, Math.min(maxOffset, artScrollOffset));
+                    if (maxOffset > 0 && handleScrollbarClick(mouseX, mouseY, sx + d - SCROLL_TRACK_X_OFF, detY, maxOffset, true)) {
+                        return true;
+                    }
+                    int listW = maxOffset > 0 ? d - 18 : d - 8;
+                    for (int row = 0; row < LIST_VISIBLE_ROWS; row++) {
+                        int idx = artScrollOffset + row;
+                        if (idx >= filteredLearnedArts.size()) {
+                            break;
+                        }
+                        if (hit(mouseX, mouseY, sx + 4, detY + LIST_TOP_OFFSET + row * LIST_ROW_H, listW, LIST_ROW_H - 1)) {
+                            PenglaiNetwork.sendToServer(new PenglaiNetwork.EquipArtPayload(selectedArtSlot, filteredLearnedArts.get(idx)));
+                            return true;
+                        }
                     }
                 }
             }
         } else if (activeTab == Tab.ALCHEMY) {
+            int detY = sy + DETAIL_Y;
+            if (button == 0) {
+                ensureLocaleCaches();
+                ensurePillCatLayout(sx, d);
+                for (int i = 0; i < PILL_CATEGORIES.length; i++) {
+                    if (hit(mouseX, mouseY, pillCatX[i], detY + 2, pillCatW[i], FILTER_BAR_H - 1)) {
+                        if (pillCategory != PILL_CATEGORIES[i]) {
+                            pillCategory = PILL_CATEGORIES[i];
+                            recipeScrollOffset = 0;
+                        }
+                        return true;
+                    }
+                }
+                ensureRecipeCatalog();
+                int maxOffset = Math.max(0, filteredRecipes.size() - LIST_VISIBLE_ROWS);
+                if (maxOffset > 0 && handleScrollbarClick(mouseX, mouseY, sx + d - SCROLL_TRACK_X_OFF, detY, maxOffset, false)) {
+                    return true;
+                }
+            }
             int bx = sx + d - 82;
             int by = sy + ACTION_Y + 3;
             if (button == 0 && data.alchemyCodexLearned() && hit(mouseX, mouseY, bx, by, 80, 24)) {
@@ -679,13 +842,51 @@ public final class PenglaiCultivationScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (activeTab == Tab.ARTS && hit(mouseX, mouseY, contentX, contentY + DETAIL_Y, contentW, DETAIL_H)) {
-            int size = PenglaiClientState.snapshot().learnedArts().size();
-            int maxOffset = Math.max(0, size - ART_VISIBLE_ROWS);
-            if (maxOffset > 0 && scrollY != 0.0) {
-                artScrollOffset = Math.max(0, Math.min(maxOffset, artScrollOffset + (scrollY > 0.0 ? -1 : 1)));
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (button == 0) {
+            int detY = contentY + DETAIL_Y;
+            if (draggingArtScroll && activeTab == Tab.ARTS) {
+                int maxOffset = Math.max(0, filteredLearnedArts.size() - LIST_VISIBLE_ROWS);
+                artScrollOffset = scrollOffsetFromMouseY(mouseY, detY, maxOffset);
                 return true;
+            }
+            if (draggingRecipeScroll && activeTab == Tab.ALCHEMY) {
+                int maxOffset = Math.max(0, filteredRecipes.size() - LIST_VISIBLE_ROWS);
+                recipeScrollOffset = scrollOffsetFromMouseY(mouseY, detY, maxOffset);
+                return true;
+            }
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0) {
+            draggingArtScroll = false;
+            draggingRecipeScroll = false;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (scrollY != 0.0 && hit(mouseX, mouseY, contentX, contentY + DETAIL_Y, contentW, DETAIL_H)) {
+            int step = hasShiftDown() ? LIST_VISIBLE_ROWS : 1;
+            int delta = scrollY > 0.0 ? -step : step;
+            if (activeTab == Tab.ARTS) {
+                ensureFilteredArts(PenglaiClientState.snapshot().learnedArts());
+                int maxOffset = Math.max(0, filteredLearnedArts.size() - LIST_VISIBLE_ROWS);
+                if (maxOffset > 0) {
+                    artScrollOffset = Math.max(0, Math.min(maxOffset, artScrollOffset + delta));
+                    return true;
+                }
+            } else if (activeTab == Tab.ALCHEMY) {
+                ensureRecipeCatalog();
+                int maxOffset = Math.max(0, filteredRecipes.size() - LIST_VISIBLE_ROWS);
+                if (maxOffset > 0) {
+                    recipeScrollOffset = Math.max(0, Math.min(maxOffset, recipeScrollOffset + delta));
+                    return true;
+                }
             }
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
@@ -711,6 +912,401 @@ public final class PenglaiCultivationScreen extends Screen {
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
+    private void ensureLocaleCaches() {
+        Minecraft mc = Minecraft.getInstance();
+        String lang = (mc != null && mc.getLanguageManager() != null)
+                ? mc.getLanguageManager().getSelected()
+                : "";
+        if (!lang.equals(cachedLangCode)) {
+            cachedLangCode = lang;
+            cachedArtFilterW = -1;
+            cachedPillCatW = -1;
+            cachedRecipeSourceSize = -1;
+            cachedArtFilter = null;
+            artTooltipCache.clear();
+            lastTipArtId = null;
+            lastTipSlot = -1;
+        }
+    }
+
+    private void ensureFilteredArts(Set<ResourceLocation> learned) {
+        if (cachedArtFilter == artFilter && cachedLearnedSnapshot.equals(learned)) {
+            return;
+        }
+        cachedLearnedSnapshot = learned.isEmpty() ? Set.of() : Set.copyOf(learned);
+        cachedArtFilter = artFilter;
+        filteredLearnedArts.clear();
+        for (ResourceLocation id : cachedLearnedSnapshot) {
+            if (artFilter == ArtFilter.ALL) {
+                filteredLearnedArts.add(id);
+                continue;
+            }
+            Optional<AbstractPenglaiArt> artOpt = PenglaiArtRegistry.get(id);
+            if (artOpt.isPresent() && artFilter.matches(artOpt.get().tier())) {
+                filteredLearnedArts.add(id);
+            }
+        }
+        int maxOffset = Math.max(0, filteredLearnedArts.size() - LIST_VISIBLE_ROWS);
+        if (artScrollOffset > maxOffset) {
+            artScrollOffset = maxOffset;
+        }
+    }
+
+    private void ensureRecipeCatalog() {
+        List<AlchemyRecipe> all = AlchemyRecipeRegistry.allRecipes();
+        Minecraft mc = Minecraft.getInstance();
+        boolean hasPlayer = mc != null && mc.player != null;
+        if (cachedRecipeSourceSize != all.size() || (hasPlayer && !cachedRecipeWithPlayer)) {
+            cachedRecipeSourceSize = all.size();
+            cachedRecipeWithPlayer = hasPlayer;
+            cachedRecipeEntries.clear();
+            cachedPillCategory = null;
+            Item.TooltipContext tipCtx = (mc != null && mc.level != null)
+                    ? Item.TooltipContext.of(mc.level)
+                    : Item.TooltipContext.EMPTY;
+
+            for (AlchemyRecipe recipe : all) {
+                ItemStack stack = recipe.createOutput(1);
+                Item item = stack.getItem();
+                ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(item);
+                String path = itemId != null ? itemId.getPath() : recipe.id();
+                PillCategory cat = PILL_CATEGORY_MAP.getOrDefault(path, PillCategory.MISC);
+                String catLabel = Component.translatableWithFallback(cat.labelKey, cat.fallback).getString();
+                String name = stack.getHoverName().getString();
+
+                StringBuilder shortIng = new StringBuilder();
+                List<Component> tip = new ArrayList<>();
+                tip.add(stack.getHoverName().copy().withStyle(stack.getRarity().getStyleModifier()));
+
+                if (mc != null && mc.player != null) {
+                    List<Component> rawLines = stack.getTooltipLines(tipCtx, mc.player, TooltipFlag.NORMAL);
+                    for (int i = 1; i < rawLines.size(); i++) {
+                        Component line = rawLines.get(i);
+                        if (!line.getString().isBlank()) {
+                            tip.add(line.copy());
+                        }
+                    }
+                }
+                tip.add(Component.translatableWithFallback("gui.penglai.alchemy.recipe_meta",
+                                "%s · 成丹修为 +%s", catLabel, recipe.successExpBonus())
+                        .withStyle(ChatFormatting.AQUA));
+                tip.add(Component.translatableWithFallback("gui.penglai.alchemy.recipe_reagents", "炼制材料：")
+                        .withStyle(ChatFormatting.DARK_GRAY));
+
+                List<AlchemyRecipe.IngredientSlot> slots = recipe.ingredients();
+                for (int i = 0; i < slots.size(); i++) {
+                    AlchemyRecipe.IngredientSlot slot = slots.get(i);
+                    String label = resolveIngredientLabel(slot.label());
+                    if (i > 0) {
+                        shortIng.append(" · ");
+                    }
+                    shortIng.append(label).append('×').append(slot.count());
+                    Component line = slot.rarePrimary()
+                            ? Component.literal("• " + label + " ×" + slot.count() + " ")
+                                    .withStyle(ChatFormatting.GRAY)
+                                    .append(Component.translatableWithFallback("gui.penglai.alchemy.rare_refund", "（主药保底）")
+                                            .withStyle(ChatFormatting.GOLD))
+                            : Component.literal("• " + label + " ×" + slot.count())
+                                    .withStyle(ChatFormatting.GRAY);
+                    tip.add(line);
+                }
+
+                cachedRecipeEntries.add(new RecipeEntry(
+                        stack, name, cat, catLabel, recipe.successExpBonus(), shortIng.toString(), tip
+                ));
+            }
+        }
+        if (cachedPillCategory != pillCategory) {
+            cachedPillCategory = pillCategory;
+            filteredRecipes.clear();
+            for (RecipeEntry entry : cachedRecipeEntries) {
+                if (pillCategory == PillCategory.ALL || entry.category == pillCategory) {
+                    filteredRecipes.add(entry);
+                }
+            }
+            int maxOffset = Math.max(0, filteredRecipes.size() - LIST_VISIBLE_ROWS);
+            if (recipeScrollOffset > maxOffset) {
+                recipeScrollOffset = maxOffset;
+            }
+        }
+    }
+
+    private void ensureArtFilterLayout(int detX, int d) {
+        if (cachedArtFilterW == d) {
+            // 仅同步横坐标偏移（窗口居中或尺寸微调时）
+            int cursor = detX + 6;
+            for (int i = 0; i < ART_FILTERS.length; i++) {
+                artFilterX[i] = cursor;
+                cursor += artFilterW[i] + 3;
+            }
+            return;
+        }
+        cachedArtFilterW = d;
+        int cursor = detX + 6;
+        for (int i = 0; i < ART_FILTERS.length; i++) {
+            String label = Component.translatableWithFallback(ART_FILTERS[i].labelKey, ART_FILTERS[i].fallback).getString();
+            artFilterLabels[i] = label;
+            artFilterW[i] = this.font.width(label) + 8;
+            artFilterX[i] = cursor;
+            cursor += artFilterW[i] + 3;
+        }
+    }
+
+    private void ensurePillCatLayout(int detX, int d) {
+        if (cachedPillCatW == d) {
+            int cursor = detX + 6;
+            for (int i = 0; i < PILL_CATEGORIES.length; i++) {
+                pillCatX[i] = cursor;
+                cursor += pillCatW[i] + 2;
+            }
+            return;
+        }
+        cachedPillCatW = d;
+        int cursor = detX + 6;
+        for (int i = 0; i < PILL_CATEGORIES.length; i++) {
+            String label = Component.translatableWithFallback(PILL_CATEGORIES[i].labelKey, PILL_CATEGORIES[i].fallback).getString();
+            pillCatLabels[i] = label;
+            pillCatW[i] = this.font.width(label) + 6;
+            pillCatX[i] = cursor;
+            cursor += pillCatW[i] + 2;
+        }
+    }
+
+    private void renderArtFilterBar(GuiGraphics g, int detX, int detY, int d, int totalCount, int shownCount, int mouseX, int mouseY) {
+        int barY = detY + 2;
+        for (int i = 0; i < ART_FILTERS.length; i++) {
+            int fx = artFilterX[i];
+            int fw = artFilterW[i];
+            boolean selected = artFilter == ART_FILTERS[i];
+            boolean hov = !selected && hit(mouseX, mouseY, fx, barY, fw, FILTER_BAR_H - 1);
+            if (selected) {
+                g.fill(fx, barY, fx + fw, barY + 12, PenglaiUiPalette.withAlpha(PenglaiUiPalette.JADE_LIGHT, 0.55F));
+                g.fill(fx + 2, barY + 12, fx + fw - 2, barY + 13, PenglaiUiPalette.CINNABAR);
+            } else if (hov) {
+                g.fill(fx, barY, fx + fw, barY + 12, PenglaiUiPalette.withAlpha(PenglaiUiPalette.SILK, 0.55F));
+            }
+            int col = selected ? PenglaiUiPalette.CINNABAR
+                    : (hov ? PenglaiUiPalette.TEXT_PRIMARY : PenglaiUiPalette.TEXT_SECONDARY);
+            g.drawString(this.font, artFilterLabels[i], fx + 4, barY + 2, col, false);
+        }
+        String countStr = artFilter == ArtFilter.ALL ? Integer.toString(totalCount) : (shownCount + "/" + totalCount);
+        g.drawString(this.font, countStr, detX + d - this.font.width(countStr) - 6, barY + 2,
+                PenglaiUiPalette.TEXT_SECONDARY, false);
+        g.fill(detX + 4, detY + FILTER_BAR_H + 1, detX + d - 4, detY + FILTER_BAR_H + 2, PenglaiUiPalette.RULE_LIGHT);
+    }
+
+    private void renderPillCatBar(GuiGraphics g, int detX, int detY, int d, int shownCount, int mouseX, int mouseY) {
+        int barY = detY + 2;
+        for (int i = 0; i < PILL_CATEGORIES.length; i++) {
+            int fx = pillCatX[i];
+            int fw = pillCatW[i];
+            boolean selected = pillCategory == PILL_CATEGORIES[i];
+            boolean hov = !selected && hit(mouseX, mouseY, fx, barY, fw, FILTER_BAR_H - 1);
+            if (selected) {
+                g.fill(fx, barY, fx + fw, barY + 12, PenglaiUiPalette.withAlpha(PenglaiUiPalette.JADE_LIGHT, 0.55F));
+                g.fill(fx + 2, barY + 12, fx + fw - 2, barY + 13, PenglaiUiPalette.CINNABAR);
+            } else if (hov) {
+                g.fill(fx, barY, fx + fw, barY + 12, PenglaiUiPalette.withAlpha(PenglaiUiPalette.SILK, 0.55F));
+            }
+            int col = selected ? PenglaiUiPalette.CINNABAR
+                    : (hov ? PenglaiUiPalette.TEXT_PRIMARY : PenglaiUiPalette.TEXT_SECONDARY);
+            g.drawString(this.font, pillCatLabels[i], fx + 3, barY + 2, col, false);
+        }
+        String countStr = Integer.toString(shownCount);
+        g.drawString(this.font, countStr, detX + d - this.font.width(countStr) - 6, barY + 2,
+                PenglaiUiPalette.TEXT_SECONDARY, false);
+        g.fill(detX + 4, detY + FILTER_BAR_H + 1, detX + d - 4, detY + FILTER_BAR_H + 2, PenglaiUiPalette.RULE_LIGHT);
+    }
+
+    private void renderScrollbar(GuiGraphics g, int trackX, int detY, int offset, int maxOffset, int totalItems, int mouseX, int mouseY) {
+        int upY = detY + LIST_TOP_OFFSET;
+        int downY = detY + DETAIL_H - 9;
+        int trackTop = detY + SCROLL_TRACK_TOP_OFF;
+        int trackBottom = detY + DETAIL_H - SCROLL_TRACK_BOTTOM_PAD;
+        int trackH = Math.max(10, trackBottom - trackTop);
+
+        g.fill(trackX + 1, upY + 2, trackX + 3, upY + 3, offset > 0 ? PenglaiUiPalette.TEXT_PRIMARY : PenglaiUiPalette.RULE_LIGHT);
+        g.fill(trackX, upY + 3, trackX + 4, upY + 4, offset > 0 ? PenglaiUiPalette.TEXT_PRIMARY : PenglaiUiPalette.RULE_LIGHT);
+
+        g.fill(trackX, trackTop, trackX + SCROLL_TRACK_W, trackBottom,
+                PenglaiUiPalette.withAlpha(PenglaiUiPalette.SILK_SHADE, 0.7F));
+        int thumbH = Math.max(8, (trackH * LIST_VISIBLE_ROWS) / Math.max(1, totalItems));
+        int travel = Math.max(0, trackH - thumbH);
+        int thumbY = trackTop + (maxOffset > 0 ? (travel * offset) / maxOffset : 0);
+        boolean hov = hit(mouseX, mouseY, trackX - 2, trackTop, SCROLL_TRACK_W + 4, trackH);
+        g.fill(trackX, thumbY, trackX + SCROLL_TRACK_W, thumbY + thumbH,
+                hov ? PenglaiUiPalette.CINNABAR : PenglaiUiPalette.JADE_SHADE);
+
+        g.fill(trackX, downY, trackX + 4, downY + 1, offset < maxOffset ? PenglaiUiPalette.TEXT_PRIMARY : PenglaiUiPalette.RULE_LIGHT);
+        g.fill(trackX + 1, downY + 1, trackX + 3, downY + 2, offset < maxOffset ? PenglaiUiPalette.TEXT_PRIMARY : PenglaiUiPalette.RULE_LIGHT);
+    }
+
+    private boolean handleScrollbarClick(double mouseX, double mouseY, int trackX, int detY, int maxOffset, boolean isArt) {
+        if (mouseX < trackX - 3 || mouseX > trackX + SCROLL_TRACK_W + 3) {
+            return false;
+        }
+        int upBottom = detY + SCROLL_TRACK_TOP_OFF;
+        int downTop = detY + DETAIL_H - SCROLL_TRACK_BOTTOM_PAD;
+        if (mouseY >= detY + LIST_TOP_OFFSET - 1 && mouseY < upBottom) {
+            if (isArt) {
+                artScrollOffset = Math.max(0, artScrollOffset - 1);
+            } else {
+                recipeScrollOffset = Math.max(0, recipeScrollOffset - 1);
+            }
+            return true;
+        }
+        if (mouseY > downTop && mouseY <= detY + DETAIL_H) {
+            if (isArt) {
+                artScrollOffset = Math.min(maxOffset, artScrollOffset + 1);
+            } else {
+                recipeScrollOffset = Math.min(maxOffset, recipeScrollOffset + 1);
+            }
+            return true;
+        }
+        if (mouseY >= upBottom && mouseY <= downTop) {
+            int mapped = scrollOffsetFromMouseY(mouseY, detY, maxOffset);
+            if (isArt) {
+                artScrollOffset = mapped;
+                draggingArtScroll = true;
+            } else {
+                recipeScrollOffset = mapped;
+                draggingRecipeScroll = true;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private static int scrollOffsetFromMouseY(double mouseY, int detY, int maxOffset) {
+        int trackTop = detY + SCROLL_TRACK_TOP_OFF;
+        int trackH = Math.max(1, (detY + DETAIL_H - SCROLL_TRACK_BOTTOM_PAD) - trackTop);
+        float ratio = PenglaiUiPalette.clamp01((float) (mouseY - trackTop) / (float) trackH);
+        return Math.max(0, Math.min(maxOffset, Math.round(ratio * maxOffset)));
+    }
+
+    private List<Component> getArtTooltip(ResourceLocation id, Optional<AbstractPenglaiArt> artOpt) {
+        if (id.equals(lastTipArtId) && lastTipSlot == selectedArtSlot) {
+            return lastTipLines;
+        }
+        List<Component> base = artTooltipCache.computeIfAbsent(id, key -> {
+            List<Component> list = new ArrayList<>();
+            if (artOpt.isPresent()) {
+                AbstractPenglaiArt art = artOpt.get();
+                list.add(art.displayName().copy().withStyle(ChatFormatting.GOLD));
+                list.add(Component.literal(formatTierAndCdLong(art)).withStyle(ChatFormatting.AQUA));
+                list.add(Component.translatable(art.descTranslationKey()).withStyle(ChatFormatting.GRAY));
+            } else {
+                list.add(Component.literal(key.toString()).withStyle(ChatFormatting.GRAY));
+            }
+            return list;
+        });
+        List<Component> out;
+        if (artOpt.isEmpty()) {
+            out = base;
+        } else {
+            out = new ArrayList<>(base.size() + 1);
+            out.addAll(base);
+            out.add(Component.translatable("gui.penglai.arts.click_to_equip", selectedArtSlot + 1)
+                    .withStyle(ChatFormatting.GREEN));
+        }
+        lastTipArtId = id;
+        lastTipSlot = selectedArtSlot;
+        lastTipLines = out;
+        return out;
+    }
+
+    private static String formatTierAndCd(AbstractPenglaiArt art) {
+        String tier = Component.translatable(art.tier().translationKey()).getString();
+        int sep = tier.indexOf('·');
+        String shortTier = sep > 0 ? tier.substring(0, sep).trim() : tier;
+        return shortTier + " " + formatCdSeconds(art.cooldownTicks());
+    }
+
+    private static String formatTierAndCdLong(AbstractPenglaiArt art) {
+        return Component.translatable(art.tier().translationKey()).getString()
+                + " · CD " + formatCdSeconds(art.cooldownTicks());
+    }
+
+    private static String formatCdSeconds(int ticks) {
+        if (ticks % 20 == 0) {
+            return (ticks / 20) + "s";
+        }
+        return String.format("%.1fs", ticks / 20.0F);
+    }
+
+    private static String resolveIngredientLabel(String labelKey) {
+        return switch (labelKey) {
+            case "tag.penglai.immortal_or_incomplete_saint" ->
+                    Component.translatableWithFallback(labelKey, "仙药/残圣药").getString();
+            case "tag.penglai.complete_immortal" ->
+                    Component.translatableWithFallback(labelKey, "完整仙药").getString();
+            case "tag.penglai.incomplete_immortal" ->
+                    Component.translatableWithFallback(labelKey, "残损仙药").getString();
+            case "tag.penglai.any_immortal" ->
+                    Component.translatableWithFallback(labelKey, "任意仙药").getString();
+            case "tag.penglai.any_spirit_herb" ->
+                    Component.translatableWithFallback(labelKey, "任意灵药").getString();
+            default -> Component.translatable(labelKey).getString();
+        };
+    }
+
+    private void drawScaledClampedLine(GuiGraphics g, String text, int x, int y, int maxW, float scale, int color) {
+        int scaledMaxW = Math.max(10, Math.floorDiv((int) (maxW / scale), 1));
+        String out = this.font.width(text) > scaledMaxW ? this.font.plainSubstrByWidth(text, scaledMaxW) : text;
+        g.pose().pushPose();
+        g.pose().translate(x, y, 0.0F);
+        g.pose().scale(scale, scale, 1.0F);
+        g.drawString(this.font, out, 0, 0, color, false);
+        g.pose().popPose();
+    }
+
+    private static Map<String, PillCategory> buildPillCategoryMap() {
+        Map<String, PillCategory> map = new HashMap<>(48);
+        // 破境培元类（6）
+        map.put("minor_poe_pill", PillCategory.BREAKTHROUGH);
+        map.put("major_poe_pill", PillCategory.BREAKTHROUGH);
+        map.put("supreme_poe_pill", PillCategory.BREAKTHROUGH);
+        map.put("juling_peiyuan_pill", PillCategory.BREAKTHROUGH);
+        map.put("yunling_qi_pill", PillCategory.BREAKTHROUGH);
+        map.put("jiuzhuan_jindan_pill", PillCategory.BREAKTHROUGH);
+        // 疗伤续命类（6）
+        map.put("rejuvenation_jade_pill", PillCategory.HEALING);
+        map.put("guiyuan_dahuan_pill", PillCategory.HEALING);
+        map.put("qinglu_zhixue_pill", PillCategory.HEALING);
+        map.put("shengji_xuemai_pill", PillCategory.HEALING);
+        map.put("baisui_changsheng_pill", PillCategory.HEALING);
+        map.put("niepan_zaohua_pill", PillCategory.HEALING);
+        // 攻伐战意类（6）
+        map.put("longxiang_duanti_pill", PillCategory.COMBAT);
+        map.put("gengjin_fengmang_pill", PillCategory.COMBAT);
+        map.put("chiyan_fensui_pill", PillCategory.COMBAT);
+        map.put("xuanbing_ningsha_pill", PillCategory.COMBAT);
+        map.put("kuangzhan_xuelong_pill", PillCategory.COMBAT);
+        map.put("pojun_zhanxian_pill", PillCategory.COMBAT);
+        // 护道抗劫类（6）
+        map.put("hujie_zixiao_pill", PillCategory.DEFENSE);
+        map.put("xuanwu_hudun_pill", PillCategory.DEFENSE);
+        map.put("bidu_qinglian_pill", PillCategory.DEFENSE);
+        map.put("bingxin_bihuo_pill", PillCategory.DEFENSE);
+        map.put("jingang_bumie_pill", PillCategory.DEFENSE);
+        map.put("taiyi_dujie_pill", PillCategory.DEFENSE);
+        // 灵识身法类（6）
+        map.put("ningshen_qingxin_pill", PillCategory.SENSE);
+        map.put("yufeng_qingling_pill", PillCategory.SENSE);
+        map.put("guiying_huanbu_pill", PillCategory.SENSE);
+        map.put("mingmu_dongcha_pill", PillCategory.SENSE);
+        map.put("suishui_liuyun_pill", PillCategory.SENSE);
+        map.put("lingtai_wudao_pill", PillCategory.SENSE);
+        // 奇效药田类（6）
+        map.put("cuisheng_linglu_pill", PillCategory.MISC);
+        map.put("fengnian_shuangsui_pill", PillCategory.MISC);
+        map.put("lianxi_yinni_pill", PillCategory.MISC);
+        map.put("jindan_luhuo_pill", PillCategory.MISC);
+        map.put("xunmai_caiyu_pill", PillCategory.MISC);
+        map.put("guixu_huicheng_pill", PillCategory.MISC);
+        return map;
+    }
+
     private void drawClampedLine(GuiGraphics g, String text, int x, int y, int maxW, int color) {
         String out = this.font.width(text) > maxW ? this.font.plainSubstrByWidth(text, maxW) : text;
         g.drawString(this.font, out, x, y, color, false);
@@ -731,21 +1327,6 @@ public final class PenglaiCultivationScreen extends Screen {
             int px = x0 + (x1 - x0) * i / steps;
             int py = y0 + (y1 - y0) * i / steps;
             g.fill(px, py, px + 1, py + 1, color);
-        }
-    }
-
-    private static void drawOctagonRing(GuiGraphics g, int cx, int cy, int r, int color) {
-        int k = (int) Math.round(r * 0.414);
-        int[][] pts = {
-                {cx - k, cy - r}, {cx + k, cy - r},
-                {cx + r, cy - k}, {cx + r, cy + k},
-                {cx + k, cy + r}, {cx - k, cy + r},
-                {cx - r, cy + k}, {cx - r, cy - k}
-        };
-        for (int i = 0; i < pts.length; i++) {
-            int[] a = pts[i];
-            int[] b = pts[(i + 1) % pts.length];
-            drawPixelLine(g, a[0], a[1], b[0], b[1], color);
         }
     }
 

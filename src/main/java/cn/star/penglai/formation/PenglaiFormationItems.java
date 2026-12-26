@@ -75,20 +75,35 @@ public final class PenglaiFormationItems {
 
         zh.accept("tooltip.penglai.blueprint.usage", "右键灵玉阵盘刻入并激活对应阵法");
         en.accept("tooltip.penglai.blueprint.usage", "Right-click a Jade Formation Core to inscribe");
-        zh.accept("tooltip.penglai.blueprint.radius", "覆盖半径：%s 格");
-        en.accept("tooltip.penglai.blueprint.radius", "Radius: %s blocks");
-        zh.accept("tooltip.penglai.blueprint.layout", "%s 阵柱偏移：%s（半径 %s 格）");
-        en.accept("tooltip.penglai.blueprint.layout", "%s Pillar Offsets: %s (Radius %s)");
+        zh.accept("tooltip.penglai.blueprint.radius", "半径 %s 格");
+        en.accept("tooltip.penglai.blueprint.radius", "Radius %sm");
+        zh.accept("tooltip.penglai.blueprint.shift_hint", " · 按住 Shift 查看布阵");
+        en.accept("tooltip.penglai.blueprint.shift_hint", " · Hold Shift for layout");
+        zh.accept("tooltip.penglai.blueprint.layout", "%s 阵柱方位：%s（半径 %s 格）");
+        en.accept("tooltip.penglai.blueprint.layout", "%s Pillars: %s (Radius %sm)");
+        zh.accept("tooltip.penglai.blueprint.pillars_compact", "阵柱（%s根）：%s");
+        en.accept("tooltip.penglai.blueprint.pillars_compact", "Pillars (%s): %s");
 
-        zh.accept("tooltip.penglai.blueprint.effect.spirit_gathering", "药田生长 2x（超频 4x）| 吐纳速度 +40%");
-        en.accept("tooltip.penglai.blueprint.effect.spirit_gathering", "Herb growth 2x (4x overclock) | Passive Qi +40%");
-        zh.accept("tooltip.penglai.blueprint.effect.five_elements_vitality", "药田生长 3.5x（超频 7x）| 友方缓回血 | 仙药双株 +15%");
-        en.accept("tooltip.penglai.blueprint.effect.five_elements_vitality", "Herb growth 3.5x (7x overclock) | Ally regen | +15% double immortal harvest");
-        zh.accept("tooltip.penglai.blueprint.effect.star_accelerating", "药田生长 6x（超频 12x）| 灵气浓度 +20% | 吐纳 +80%");
-        en.accept("tooltip.penglai.blueprint.effect.star_accelerating", "Herb growth 6x (12x overclock) | Spirit density +20% | Passive Qi +80%");
-        zh.accept("tooltip.penglai.blueprint.effect.clearheart_guard", "炼丹成功率 +8% | 友方抗性 I | 敌方减速 25%");
-        en.accept("tooltip.penglai.blueprint.effect.clearheart_guard", "Alchemy rate +8% | Ally Resistance I | Enemies slowed 25%");
-        zh.accept("tooltip.penglai.blueprint.effect.liangyi_lock", "敌方攻击 -12% | 压制敌方活炼凶性");
-        en.accept("tooltip.penglai.blueprint.effect.liangyi_lock", "Enemy damage -12% | Suppresses Live Refining");
+        zh.accept("tooltip.penglai.blueprint.usage.spirit_gathering", "用法：右键灵玉阵盘刻入（每10分钟耗1灵石，超频4倍速）");
+        en.accept("tooltip.penglai.blueprint.usage.spirit_gathering", "Use: RC Jade Core (1 Stone/10m, 4x overclock)");
+        zh.accept("tooltip.penglai.blueprint.usage.five_elements_vitality", "用法：右键灵玉阵盘刻入（每10分钟耗3灵石，超频7倍速）");
+        en.accept("tooltip.penglai.blueprint.usage.five_elements_vitality", "Use: RC Jade Core (3 Stones/10m, 7x overclock)");
+        zh.accept("tooltip.penglai.blueprint.usage.star_accelerating", "用法：右键灵玉阵盘刻入（每10分钟耗9灵石，超频12倍速）");
+        en.accept("tooltip.penglai.blueprint.usage.star_accelerating", "Use: RC Jade Core (9 Stones/10m, 12x overclock)");
+        zh.accept("tooltip.penglai.blueprint.usage.clearheart_guard", "用法：右键灵玉阵盘刻入（零灵石维持消耗）");
+        en.accept("tooltip.penglai.blueprint.usage.clearheart_guard", "Use: RC Jade Core (no upkeep cost)");
+        zh.accept("tooltip.penglai.blueprint.usage.liangyi_lock", "用法：右键灵玉阵盘刻入（零灵石维持消耗）");
+        en.accept("tooltip.penglai.blueprint.usage.liangyi_lock", "Use: RC Jade Core (no upkeep cost)");
+
+        zh.accept("tooltip.penglai.blueprint.effect.spirit_gathering", "药田2倍速｜吐纳+40%");
+        en.accept("tooltip.penglai.blueprint.effect.spirit_gathering", "Herb growth 2x｜Passive Qi +40%");
+        zh.accept("tooltip.penglai.blueprint.effect.five_elements_vitality", "药田3.5倍速｜缓回血｜双株仙药+15%");
+        en.accept("tooltip.penglai.blueprint.effect.five_elements_vitality", "Herb growth 3.5x｜Regen｜+15% double herb");
+        zh.accept("tooltip.penglai.blueprint.effect.star_accelerating", "药田6倍速｜灵气+20%｜吐纳+80%");
+        en.accept("tooltip.penglai.blueprint.effect.star_accelerating", "Herb growth 6x｜Density +20%｜Qi +80%");
+        zh.accept("tooltip.penglai.blueprint.effect.clearheart_guard", "炼丹率+8%｜友方抗性I｜敌减速25%");
+        en.accept("tooltip.penglai.blueprint.effect.clearheart_guard", "Alchemy +8%｜Ally Res I｜Foe Slow 25%");
+        zh.accept("tooltip.penglai.blueprint.effect.liangyi_lock", "敌方攻击-12%｜压制妖仙活炼");
+        en.accept("tooltip.penglai.blueprint.effect.liangyi_lock", "Foe ATK -12%｜Suppresses Live Refining");
     }
 }

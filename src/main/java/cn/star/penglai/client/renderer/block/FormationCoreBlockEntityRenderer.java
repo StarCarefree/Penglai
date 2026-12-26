@@ -1,37 +1,31 @@
 package cn.star.penglai.client.renderer.block;
 
-import cn.star.penglai.client.renderer.ClientRenderCaches;
-import cn.star.penglai.client.renderer.RenderTrigCache;
+import cn.star.penglai.client.renderer.art.ArtGeometryHelper;
+import cn.star.penglai.client.renderer.vfx.PenglaiVfxRenderTypes;
+import cn.star.penglai.client.renderer.vfx.PenglaiVfxTextures;
+import cn.star.penglai.client.renderer.vfx.ShaderPassDetector;
 import cn.star.penglai.formation.FormationCoreBlockEntity;
 import cn.star.penglai.formation.FormationType;
 import cn.star.penglai.formation.PenglaiFormationBlocks;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.Arrays;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 public class FormationCoreBlockEntityRenderer implements BlockEntityRenderer<FormationCoreBlockEntity> {
-    private static final int MAX_TEX_CACHE = 64;
+    private static final float LOD_DIST_SQ = 32.0F * 32.0F;
+    private static final float MAX_DIST_SQ = 64.0F * 64.0F;
     private static final int AABB_CACHE_SIZE = 64;
     private static final int AABB_CACHE_MASK = AABB_CACHE_SIZE - 1;
-    private static final Map<ResourceLocation, Boolean> TEXTURE_EXISTS_CACHE = new ConcurrentHashMap<>();
     private static final BoundsEntry[] BOUNDS_CACHE = new BoundsEntry[AABB_CACHE_SIZE];
     private static final ThreadLocal<BlockPos.MutableBlockPos> PILLAR_POS_SCRATCH =
             ThreadLocal.withInitial(BlockPos.MutableBlockPos::new);
@@ -49,132 +43,141 @@ public class FormationCoreBlockEntityRenderer implements BlockEntityRenderer<For
                        MultiBufferSource bufferSource,
                        int packedLight,
                        int packedOverlay) {
+        if (ShaderPassDetector.isShadowPass()) {
+            return;
+        }
         FormationType type = be.formationType();
         if (!be.isActive() || type == null || be.getLevel() == null) {
             return;
         }
         Level level = be.getLevel();
+        BlockPos corePos = be.getBlockPos();
+        Minecraft mc = Minecraft.getInstance();
+        double distSq = 0.0;
+        if (mc != null && mc.gameRenderer != null) {
+            Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
+            distSq = cam.distanceToSqr(corePos.getX() + 0.5, corePos.getY() + 0.5, corePos.getZ() + 0.5);
+            if (distSq > MAX_DIST_SQ) {
+                return;
+            }
+        }
+        boolean lowLod = distSq > LOD_DIST_SQ;
+
         float time = level.getGameTime() + partialTick;
-        float pulse = 0.72F + 0.16F * Mth.sin(time * 0.08F);
+        float pulse = 0.72F + 0.14F * Mth.sin(time * 0.075F);
         if (be.isOverclocked()) {
             pulse = Math.min(1.0F, pulse + 0.14F);
         }
 
-        int rgb = type.colorRgb();
-        float r = ((rgb >> 16) & 0xFF) / 255.0F;
-        float g = ((rgb >> 8) & 0xFF) / 255.0F;
-        float b = (rgb & 0xFF) / 255.0F;
+        int primary = type.colorRgb();
+        int secondary = ((int) (ArtGeometryHelper.r(primary) * 0.30F) << 16)
+                | ((int) (ArtGeometryHelper.g(primary) * 0.36F) << 8)
+                | ((int) (ArtGeometryHelper.b(primary) * 0.42F));
+        int accent = ArtGeometryHelper.lerpColor(primary, 0xFFFDF5, 0.72F);
 
-        float radius = Math.min(type.radius(), 10.0F) * 0.65F;
-        float spinDeg = (time * (be.isOverclocked() ? 0.9F : 0.35F)) % 360.0F;
+        float radius = Math.min(type.radius(), 10.0F) * 0.58F;
+        float spinRad = (time * (be.isOverclocked() ? 0.022F : 0.010F));
 
         poseStack.pushPose();
-        poseStack.translate(0.5, 0.035, 0.5);
+        poseStack.translate(0.5, 0.04, 0.5);
 
-        ResourceLocation tex = type.textureLocation();
-        boolean hasTexture = hasFormationTexture(tex);
-        VertexConsumer lines = null;
+        // 1. 柔和径向消融底雾（强化白昼翡翠青对比度）
+        VertexConsumer veil = bufferSource.getBuffer(PenglaiVfxRenderTypes.softVeil(PenglaiVfxTextures.inkCloudTile()));
+        ArtGeometryHelper.drawFeatheredDisc(veil, poseStack.last(), radius * 1.15F, 0.0F, lowLod ? 14 : 24, secondary, secondary, (int) (115 * pulse));
 
-        if (hasTexture) {
-            poseStack.pushPose();
-            poseStack.mulPose(Axis.YP.rotationDegrees(spinDeg));
-            VertexConsumer vc = bufferSource.getBuffer(ClientRenderCaches.translucentEmissive(tex));
-            Matrix4f mat = poseStack.last().pose();
-            int alpha = (int) (pulse * 225);
-            vc.addVertex(mat, -radius, 0.0F, -radius).setColor(255, 255, 255, alpha).setUv(0.0F, 0.0F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
-            vc.addVertex(mat, -radius, 0.0F, radius).setColor(255, 255, 255, alpha).setUv(0.0F, 1.0F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
-            vc.addVertex(mat, radius, 0.0F, radius).setColor(255, 255, 255, alpha).setUv(1.0F, 1.0F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
-            vc.addVertex(mat, radius, 0.0F, -radius).setColor(255, 255, 255, alpha).setUv(1.0F, 0.0F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
-            poseStack.popPose();
-        } else {
-            // 美术阵纹贴图尚未落盘时回退为几何八角灵环线框，避免缺失材质紫黑块
-            lines = bufferSource.getBuffer(RenderType.lines());
-            renderRing(poseStack, lines, radius * 0.45F, 24, spinDeg, r, g, b, pulse);
-            renderRing(poseStack, lines, radius * 0.85F, 8, -spinDeg * 0.6F, r, g, b, pulse * 0.9F);
-            renderRing(poseStack, lines, radius * 0.95F, 32, spinDeg * 0.3F, r, g, b, pulse * 0.7F);
-        }
-
-        renderPillarBeams(level, be.getBlockPos(), type, poseStack, bufferSource, lines, r, g, b, pulse * 0.6F);
+        // 2. 双层反向旋转镂空古阵（additiveCrisp，82%+ 透明留白）
+        VertexConsumer outer = bufferSource.getBuffer(PenglaiVfxRenderTypes.additiveCrisp(PenglaiVfxTextures.arrayOuterRing()));
+        poseStack.pushPose();
+        poseStack.translate(0.0F, 0.02F, 0.0F);
+        poseStack.last().pose().rotateY(spinRad);
+        ArtGeometryHelper.drawFlatDisc(outer, poseStack.last(), radius, 0.0F, primary, (int) (220 * pulse));
         poseStack.popPose();
-    }
 
-    private static boolean hasFormationTexture(ResourceLocation tex) {
-        Boolean cached = TEXTURE_EXISTS_CACHE.get(tex);
-        if (cached != null) {
-            return cached;
-        }
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.getResourceManager() == null) {
-            return false;
-        }
-        if (TEXTURE_EXISTS_CACHE.size() >= MAX_TEX_CACHE) {
-            TEXTURE_EXISTS_CACHE.clear();
-        }
-        return TEXTURE_EXISTS_CACHE.computeIfAbsent(tex, loc -> mc.getResourceManager().getResource(loc).isPresent());
-    }
-
-    private static void renderRing(PoseStack poseStack,
-                                   VertexConsumer vc,
-                                   float radius,
-                                   int segments,
-                                   float spinDeg,
-                                   float r,
-                                   float g,
-                                   float b,
-                                   float a) {
+        VertexConsumer inner = bufferSource.getBuffer(PenglaiVfxRenderTypes.additiveCrisp(PenglaiVfxTextures.arrayBaguaInner()));
         poseStack.pushPose();
-        poseStack.mulPose(Axis.YP.rotationDegrees(spinDeg));
-        Matrix4f mat = poseStack.last().pose();
-        RenderTrigCache.UnitCircle circle = RenderTrigCache.circle(segments);
-        float[] cos = circle.cos;
-        float[] sin = circle.sin;
-        float[] segNx = circle.segNx;
-        float[] segNz = circle.segNz;
-        for (int i = 0; i < segments; i++) {
-            float x0 = cos[i] * radius;
-            float z0 = sin[i] * radius;
-            float x1 = cos[i + 1] * radius;
-            float z1 = sin[i + 1] * radius;
-            float nx = segNx[i];
-            float nz = segNz[i];
-            vc.addVertex(mat, x0, 0.01F, z0).setColor(r, g, b, a).setNormal(nx, 0.0F, nz);
-            vc.addVertex(mat, x1, 0.01F, z1).setColor(r, g, b, a).setNormal(nx, 0.0F, nz);
+        poseStack.translate(0.0F, 0.04F, 0.0F);
+        poseStack.last().pose().rotateY(-spinRad * 1.35F);
+        ArtGeometryHelper.drawFlatDisc(inner, poseStack.last(), radius * 0.68F, 0.0F, accent, (int) (205 * pulse));
+        poseStack.popPose();
+
+        // 3. 阵心聚灵清气带 + 稀疏上升灵光柱 + 阵柱抛物线流光丝带
+        VertexConsumer rib = bufferSource.getBuffer(PenglaiVfxRenderTypes.additiveGlow(PenglaiVfxTextures.energyRibbonTile()));
+        if (!lowLod) {
+            ArtGeometryHelper.drawScrollingCylinder(rib, poseStack.last(), radius * 0.36F, radius * 0.52F, 2.3F, 12, time * 0.015F, -time * 0.08F, 2.0F, 1.0F, primary, (int) (72 * pulse));
+            ArtGeometryHelper.drawHelixRibbon3D(rib, poseStack.last(), radius * 0.42F, radius * 0.16F, 2.6F, 1.25F, time * 0.055F, 0.14F, 16, primary, accent, (int) (145 * pulse), -time * 0.11F);
+        }
+        renderPillarRibbons(level, corePos, type, poseStack, rib, primary, accent, (int) (175 * pulse), time, lowLod);
+
+        // 4. 阵柱顶端呼吸青玉灵珠锚点（独立 radialAura 阶段提交）
+        if (!lowLod) {
+            renderPillarOrbs(level, corePos, type, poseStack, bufferSource, mc, primary, accent, (int) (195 * pulse), time);
         }
         poseStack.popPose();
     }
 
-    private static void renderPillarBeams(Level level,
-                                          BlockPos corePos,
-                                          FormationType type,
-                                          PoseStack poseStack,
-                                          MultiBufferSource bufferSource,
-                                          @Nullable VertexConsumer existingLines,
-                                          float r,
-                                          float g,
-                                          float b,
-                                          float a) {
-        VertexConsumer lines = existingLines != null ? existingLines : bufferSource.getBuffer(RenderType.lines());
-        Matrix4f mat = poseStack.last().pose();
+    private static void renderPillarRibbons(Level level,
+                                            BlockPos corePos,
+                                            FormationType type,
+                                            PoseStack poseStack,
+                                            VertexConsumer rib,
+                                            int primary,
+                                            int accent,
+                                            int alpha,
+                                            float time,
+                                            boolean lowLod) {
         BlockPos.MutableBlockPos pPos = PILLAR_POS_SCRATCH.get();
         int cx = corePos.getX();
         int cy = corePos.getY();
         int cz = corePos.getZ();
         var pillarBlock = PenglaiFormationBlocks.FORMATION_PILLAR.get();
-        float tailAlpha = a * 0.45F;
+        int segs = lowLod ? 6 : 10;
         for (int[] off : type.pillarOffsets()) {
             pPos.set(cx + off[0], cy, cz + off[1]);
             if (level.isLoaded(pPos) && level.getBlockState(pPos).is(pillarBlock)) {
                 float tx = off[0];
                 float tz = off[1];
-                float inv = 1.0F / Math.max(0.0001F, Mth.sqrt(tx * tx + tz * tz));
-                float nx = tx * inv;
-                float nz = tz * inv;
-                lines.addVertex(mat, 0.0F, 0.52F, 0.0F).setColor(r, g, b, a).setNormal(nx, 0.2F, nz);
-                lines.addVertex(mat, tx, 1.08F, tz).setColor(r, g, b, tailAlpha).setNormal(nx, 0.2F, nz);
+                ArtGeometryHelper.drawParabolicRibbon3D(rib, poseStack.last(),
+                        0.0F, 0.55F, 0.0F,
+                        tx, 1.12F, tz,
+                        0.72F, 0.13F, segs, primary, alpha, -time * 0.11F);
+                if (!lowLod) {
+                    poseStack.pushPose();
+                    poseStack.translate(tx, 1.20F + 0.06F * Mth.sin(time * 0.12F + tx), tz);
+                    ArtGeometryHelper.drawFeatheredRing(rib, poseStack.last(), 0.34F, 0.08F, 0.0F, 12, primary, accent, alpha, time * 0.06F);
+                    poseStack.popPose();
+                }
+            }
+        }
+    }
+
+    private static void renderPillarOrbs(Level level,
+                                         BlockPos corePos,
+                                         FormationType type,
+                                         PoseStack poseStack,
+                                         MultiBufferSource bufferSource,
+                                         @org.jetbrains.annotations.Nullable Minecraft mc,
+                                         int primary,
+                                         int accent,
+                                         int alpha,
+                                         float time) {
+        if (mc == null || mc.gameRenderer == null) {
+            return;
+        }
+        var camRot = mc.gameRenderer.getMainCamera().rotation();
+        VertexConsumer aura = bufferSource.getBuffer(PenglaiVfxRenderTypes.additiveGlow(PenglaiVfxTextures.radialAura()));
+        BlockPos.MutableBlockPos pPos = PILLAR_POS_SCRATCH.get();
+        int cx = corePos.getX(), cy = corePos.getY(), cz = corePos.getZ();
+        var pillarBlock = PenglaiFormationBlocks.FORMATION_PILLAR.get();
+        for (int[] off : type.pillarOffsets()) {
+            pPos.set(cx + off[0], cy, cz + off[1]);
+            if (level.isLoaded(pPos) && level.getBlockState(pPos).is(pillarBlock)) {
+                float bob = 0.06F * Mth.sin(time * 0.12F + off[0]);
+                poseStack.pushPose();
+                poseStack.translate(off[0], 1.32F + bob, off[1]);
+                poseStack.last().pose().rotate(camRot);
+                ArtGeometryHelper.drawBillboardQuad(aura, poseStack.last(), 0.65F, 0.65F, primary, alpha);
+                ArtGeometryHelper.drawBillboardQuad(aura, poseStack.last(), 0.30F, 0.30F, accent, Math.min(255, alpha + 35));
+                poseStack.popPose();
             }
         }
     }
@@ -196,7 +199,6 @@ public class FormationCoreBlockEntityRenderer implements BlockEntityRenderer<For
     }
 
     public static void clearTextureCache() {
-        TEXTURE_EXISTS_CACHE.clear();
     }
 
     public static void clearWorldCache() {

@@ -85,6 +85,42 @@
                   "Name": "penglai:azure_wind_orchid"
                 },
                 "weight": 3
+              },
+              {
+                "data": {
+                  "Name": "penglai:jade_dew_peony"
+                },
+                "weight": 2
+              },
+              {
+                "data": {
+                  "Name": "penglai:wind_chime_bamboo"
+                },
+                "weight": 2
+              },
+              {
+                "data": {
+                  "Name": "penglai:coral_pearl_seaweed"
+                },
+                "weight": 2
+              },
+              {
+                "data": {
+                  "Name": "penglai:sunfire_marigold"
+                },
+                "weight": 2
+              },
+              {
+                "data": {
+                  "Name": "penglai:turtle_shell_moss"
+                },
+                "weight": 2
+              },
+              {
+                "data": {
+                  "Name": "penglai:phantom_fox_tail"
+                },
+                "weight": 2
               }
             ]
           }

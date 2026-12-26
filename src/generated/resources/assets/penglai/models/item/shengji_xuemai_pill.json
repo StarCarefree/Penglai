@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "penglai:item/pill/shengji_xuemai_pill"
+  }
+}

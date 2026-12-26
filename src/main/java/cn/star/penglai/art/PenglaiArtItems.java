@@ -27,6 +27,7 @@ import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 
@@ -93,7 +94,16 @@ public final class PenglaiArtItems {
         String path = stack.getItemHolder().unwrapKey().map(k -> k.location().getPath()).orElse("");
         return path.contains("sword") || path.contains("blade") || path.contains("axe")
                 || path.contains("halberd") || path.contains("spear") || path.contains("branch")
-                || path.contains("staff") || path.contains("greatsword");
+                || path.contains("staff") || path.contains("greatsword")
+                || path.contains("bow") || path.contains("shield");
+    }
+
+    static String formatSeconds(int ticks) {
+        double secs = ticks / 20.0;
+        if (Math.abs(secs - Math.rint(secs)) < 0.05) {
+            return String.format(Locale.ROOT, "%.0f", Math.rint(secs));
+        }
+        return String.format(Locale.ROOT, "%.1f", secs);
     }
 
     public static void addTranslations(BiConsumer<String, String> zh, BiConsumer<String, String> en) {
@@ -106,17 +116,29 @@ public final class PenglaiArtItems {
         zh.accept("item.penglai.xushen_jade_slip", "虚神术玉简");
         en.accept("item.penglai.xushen_jade_slip", "Void-Spirit Jade Slip");
 
-        zh.accept("tooltip.penglai.weapon_art_prefix", "烙印神通：");
-        en.accept("tooltip.penglai.weapon_art_prefix", "Imprinted Art: ");
+        zh.accept("tooltip.penglai.weapon_art_prefix", "烙印：");
+        en.accept("tooltip.penglai.weapon_art_prefix", "Imprint: ");
 
-        zh.accept("tooltip.penglai.weapon_art_seal.hint", "右键将神通烙印至副手或快捷栏近战兵器");
-        en.accept("tooltip.penglai.weapon_art_seal.hint", "Right-click to imprint onto offhand or hotbar weapon");
+        zh.accept("tooltip.penglai.weapon_art_imprintable_hint", "可烙印四极神通（右键释放）");
+        en.accept("tooltip.penglai.weapon_art_imprintable_hint", "Can imprint a Siji Weapon Art (Right-Click)");
 
-        zh.accept("tooltip.penglai.art_scroll.hint", "右键参悟学习并收录至修炼界面（K）");
-        en.accept("tooltip.penglai.art_scroll.hint", "Right-click to learn into the Cultivation menu (K)");
+        zh.accept("tooltip.penglai.art_header", "%s · 冷却 %ss");
+        en.accept("tooltip.penglai.art_header", "%s · CD %ss");
 
-        zh.accept("tooltip.penglai.xushen_slip.hint", "仙殿北壁剑痕秘传，右键参悟《虚神术》");
-        en.accept("tooltip.penglai.xushen_slip.hint", "Secret from the Immortal Palace wall; right-click to learn");
+        zh.accept("tooltip.penglai.weapon_art_seal.hint", "副手或快捷栏持近战兵器/灵弓/玄盾，手持玉印右键烙印");
+        en.accept("tooltip.penglai.weapon_art_seal.hint", "Hold a melee weapon, bow, or shield in offhand/hotbar and right-click");
+
+        zh.accept("tooltip.penglai.art_scroll.hint", "手持右键参悟，随后按 K 在修炼界面装配至术法槽");
+        en.accept("tooltip.penglai.art_scroll.hint", "Right-click to learn, then press K to equip into an art slot");
+
+        zh.accept("tooltip.penglai.xushen_slip.header", "仙殿秘术 · 冷却 20s");
+        en.accept("tooltip.penglai.xushen_slip.header", "Palace Secret · CD 20s");
+
+        zh.accept("tooltip.penglai.xushen_slip.summary", "收服残血仙二圣药，或献祭抗劫");
+        en.accept("tooltip.penglai.xushen_slip.summary", "Bind <=20% HP Saint-II or sacrifice");
+
+        zh.accept("tooltip.penglai.xushen_slip.hint", "右键参悟《虚神术》；仙二境对≤20%血真龙/神柳施放奴役");
+        en.accept("tooltip.penglai.xushen_slip.hint", "Right-click to learn; Xiantai-II binds <=20% HP Zhenlong/Shenliu");
 
         zh.accept("notice.penglai.art.learned", "已参悟术法：《%s》");
         en.accept("notice.penglai.art.learned", "Learned art: %s");
@@ -230,10 +252,17 @@ public final class PenglaiArtItems {
         public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
             ResourceLocation id = stack.get(PenglaiArtDataComponents.ART_SCROLL_ID.get());
             PenglaiArtRegistry.get(id).ifPresent(art -> {
-                tooltip.add(Component.translatable(art.tier().translationKey()).withStyle(ChatFormatting.AQUA));
+                tooltip.add(Component.translatable("tooltip.penglai.art_header",
+                        Component.translatable(art.tier().translationKey()),
+                        formatSeconds(art.cooldownTicks())).withStyle(ChatFormatting.AQUA));
                 tooltip.add(Component.translatable(art.descTranslationKey()).withStyle(ChatFormatting.GRAY));
             });
-            tooltip.add(Component.translatable("tooltip.penglai.art_scroll.hint").withStyle(ChatFormatting.DARK_GRAY));
+            if (flag.hasShiftDown()) {
+                tooltip.add(Component.translatable("tooltip.penglai.art_scroll.hint").withStyle(ChatFormatting.DARK_AQUA));
+            } else {
+                tooltip.add(Component.translatableWithFallback("tooltip.penglai.hold_shift", "[按住 Shift 查看详情]")
+                        .withStyle(ChatFormatting.DARK_GRAY));
+            }
         }
     }
 
@@ -266,7 +295,7 @@ public final class PenglaiArtItems {
                 return InteractionResultHolder.fail(sealStack);
             }
             AbstractPenglaiArt art = artOpt.get();
-            if (cn.star.penglai.cultivation.PenglaiAttachments.get(serverPlayer).stageIndex() < art.minStageIndex()) {
+            if (PenglaiAttachments.get(serverPlayer).stageIndex() < art.minStageIndex()) {
                 CultivationService.sendNotice(serverPlayer, PenglaiNetwork.NoticeKind.WARNING,
                         Component.translatable("notice.penglai.art.realm_too_low", art.displayName()));
                 return InteractionResultHolder.fail(sealStack);
@@ -306,10 +335,17 @@ public final class PenglaiArtItems {
         public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
             ResourceLocation id = stack.get(PenglaiArtDataComponents.ART_SCROLL_ID.get());
             PenglaiArtRegistry.get(id).ifPresent(art -> {
-                tooltip.add(Component.translatable(art.tier().translationKey()).withStyle(ChatFormatting.GOLD));
+                tooltip.add(Component.translatable("tooltip.penglai.art_header",
+                        Component.translatable(art.tier().translationKey()),
+                        formatSeconds(art.cooldownTicks())).withStyle(ChatFormatting.GOLD));
                 tooltip.add(Component.translatable(art.descTranslationKey()).withStyle(ChatFormatting.GRAY));
             });
-            tooltip.add(Component.translatable("tooltip.penglai.weapon_art_seal.hint").withStyle(ChatFormatting.DARK_GRAY));
+            if (flag.hasShiftDown()) {
+                tooltip.add(Component.translatable("tooltip.penglai.weapon_art_seal.hint").withStyle(ChatFormatting.DARK_AQUA));
+            } else {
+                tooltip.add(Component.translatableWithFallback("tooltip.penglai.hold_shift", "[按住 Shift 查看详情]")
+                        .withStyle(ChatFormatting.DARK_GRAY));
+            }
         }
     }
 
@@ -342,7 +378,14 @@ public final class PenglaiArtItems {
 
         @Override
         public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-            tooltip.add(Component.translatable("tooltip.penglai.xushen_slip.hint").withStyle(ChatFormatting.LIGHT_PURPLE));
+            tooltip.add(Component.translatable("tooltip.penglai.xushen_slip.header").withStyle(ChatFormatting.LIGHT_PURPLE));
+            tooltip.add(Component.translatable("tooltip.penglai.xushen_slip.summary").withStyle(ChatFormatting.GRAY));
+            if (flag.hasShiftDown()) {
+                tooltip.add(Component.translatable("tooltip.penglai.xushen_slip.hint").withStyle(ChatFormatting.DARK_AQUA));
+            } else {
+                tooltip.add(Component.translatableWithFallback("tooltip.penglai.hold_shift", "[按住 Shift 查看详情]")
+                        .withStyle(ChatFormatting.DARK_GRAY));
+            }
         }
     }
 }

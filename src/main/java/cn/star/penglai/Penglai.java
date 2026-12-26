@@ -39,6 +39,7 @@ import cn.star.penglai.item.compass.PenglaiCompassItems;
 import cn.star.penglai.item.spirit.PenglaiSpiritItems;
 import cn.star.penglai.loot.InjectArtScrollLootModifier;
 import cn.star.penglai.network.PenglaiNetwork;
+import cn.star.penglai.particle.PenglaiParticles;
 import cn.star.penglai.registry.PenglaiCreativeTabs;
 import cn.star.penglai.registry.PenglaiWorldgenRegistries;
 import cn.star.penglai.rift.PenglaiRiftAttachments;
@@ -85,6 +86,7 @@ public class Penglai {
         PenglaiTribulationModule.register(modEventBus);
         PenglaiEntities.register(modEventBus);
         PenglaiArtModule.register(modEventBus);
+        PenglaiParticles.register(modEventBus);
         PenglaiAlchemyFarmFormationModule.register(modEventBus);
         PenglaiEquipmentLootModule.register(modEventBus);
 

@@ -4,6 +4,7 @@ public enum HerbTier {
     COMMON(6_000L, 240_000L, 25, 24),
     SPIRIT_INCOMPLETE(36_000L, 24_000_000L, 55, 28),
     SPIRIT_COMPLETE(24_000L, 24_000_000L, 110, 32),
+    SPIRIT_RARE_COMPLETE(36_000L, 24_000_000L, 180, 36),
     IMMORTAL_MINOR_INCOMPLETE(72_000L, 240_000_000L, 280, 40),
     IMMORTAL_MAJOR_INCOMPLETE(90_000L, 240_000_000L, 520, 40),
     IMMORTAL_SUPREME_INCOMPLETE(108_000L, 240_000_000L, 900, 40),
@@ -65,6 +66,10 @@ public enum HerbTier {
     }
 
     public boolean isSpirit() {
-        return this == SPIRIT_INCOMPLETE || this == SPIRIT_COMPLETE;
+        return this == SPIRIT_INCOMPLETE || this == SPIRIT_COMPLETE || this == SPIRIT_RARE_COMPLETE;
+    }
+
+    public boolean isRareSpirit() {
+        return this == SPIRIT_RARE_COMPLETE;
     }
 }

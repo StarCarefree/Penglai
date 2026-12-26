@@ -136,15 +136,27 @@ public class PlantableHerbItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable(tier.isIncomplete()
-                ? "tooltip.penglai.herb.incomplete"
-                : (tier.isSaint() ? "tooltip.penglai.herb.tier.saint" : "tooltip.penglai.herb.tier.immortal"))
-                .withStyle(tier.isSaint() ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.GOLD));
-        tooltip.add(Component.translatable("tooltip.penglai.herb.refine", tier.expGain())
-                .withStyle(ChatFormatting.GRAY));
-        if (plantable) {
-            tooltip.add(Component.translatable("tooltip.penglai.herb.plantable")
-                    .withStyle(ChatFormatting.GREEN));
+        if (tier.isIncomplete()) {
+            tooltip.add(Component.translatable("tooltip.penglai.herb.line.incomplete", tier.expGain())
+                    .withStyle(tier.isSaint() ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.GOLD));
+            if (flag.hasShiftDown()) {
+                tooltip.add(Component.translatable("tooltip.penglai.herb.detail.incomplete")
+                        .withStyle(ChatFormatting.GRAY));
+            }
+        } else if (tier.isSaint()) {
+            tooltip.add(Component.translatable("tooltip.penglai.herb.line.saint", tier.expGain())
+                    .withStyle(ChatFormatting.LIGHT_PURPLE));
+            if (flag.hasShiftDown()) {
+                tooltip.add(Component.translatable("tooltip.penglai.herb.detail.saint")
+                        .withStyle(ChatFormatting.GRAY));
+            }
+        } else {
+            tooltip.add(Component.translatable("tooltip.penglai.herb.line.immortal", tier.expGain())
+                    .withStyle(ChatFormatting.GOLD));
+            if (flag.hasShiftDown()) {
+                tooltip.add(Component.translatable("tooltip.penglai.herb.detail.immortal")
+                        .withStyle(ChatFormatting.GRAY));
+            }
         }
     }
 

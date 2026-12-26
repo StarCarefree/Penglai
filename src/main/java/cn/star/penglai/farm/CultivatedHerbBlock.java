@@ -1,6 +1,7 @@
 package cn.star.penglai.farm;
 
 import cn.star.penglai.Penglai;
+import cn.star.penglai.alchemy.AlchemyBuffData;
 import cn.star.penglai.formation.FormationManager;
 import cn.star.penglai.herb.PenglaiHerbItems;
 import net.minecraft.ChatFormatting;
@@ -9,6 +10,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
@@ -88,7 +90,7 @@ public class CultivatedHerbBlock extends BaseEntityBlock {
     @Override
     protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos fromPos, boolean movedByPiston) {
         if (!level.isClientSide && !CultivatedHerbBlockEntity.isValidSoil(level.getBlockState(pos.below()))) {
-            dropHarvestOrSeed(level, pos, false);
+            dropHarvestOrSeed(level, pos, false, null);
             level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
         }
         super.neighborChanged(state, level, pos, block, fromPos, movedByPiston);
@@ -125,7 +127,7 @@ public class CultivatedHerbBlock extends BaseEntityBlock {
                 }
                 return ItemInteractionResult.CONSUME;
             }
-            dropHarvestOrSeed(level, pos, true);
+            dropHarvestOrSeed(level, pos, true, player);
             level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
             level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.9F, 1.3F);
             return ItemInteractionResult.CONSUME;
@@ -148,23 +150,36 @@ public class CultivatedHerbBlock extends BaseEntityBlock {
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (!state.is(newState.getBlock()) && !level.isClientSide) {
-            dropHarvestOrSeed(level, pos, false);
+            dropHarvestOrSeed(level, pos, false, null);
         }
         super.onRemove(state, level, pos, newState, movedByPiston);
     }
 
-    private void dropHarvestOrSeed(Level level, BlockPos pos, boolean harvestedByInteract) {
+    private void dropHarvestOrSeed(Level level, BlockPos pos, boolean harvestedByInteract, @Nullable Player harvester) {
         if (!(level.getBlockEntity(pos) instanceof CultivatedHerbBlockEntity be) || !be.consumeDropOnce()) {
             return;
         }
         if (be.isMature()) {
             ItemStack output = PenglaiFarmItems.createHarvestStack(be.plantedItemId());
             if (!output.isEmpty()) {
+                if (be.tier() == HerbTier.COMMON && level instanceof ServerLevel serverLevel && serverLevel.random.nextBoolean()) {
+                    output.grow(1);
+                }
+                boolean fengnian = harvestedByInteract
+                        && harvester instanceof ServerPlayer sp
+                        && AlchemyBuffData.isFengnianActive(sp);
+                if (fengnian && !be.tier().isIncomplete() && (be.tier() == HerbTier.COMMON || be.tier().isSpirit())) {
+                    output.grow(1);
+                }
                 Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.4, pos.getZ() + 0.5, output);
-                if (be.tier().isImmortal() && level instanceof ServerLevel serverLevel
-                        && FormationManager.hasDoubleImmortalHarvestBonus(serverLevel, pos)
-                        && serverLevel.random.nextFloat() < 0.15F) {
-                    Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, output.copyWithCount(1));
+                if (be.tier().isImmortal() && level instanceof ServerLevel serverLevel) {
+                    if (FormationManager.hasDoubleImmortalHarvestBonus(serverLevel, pos)
+                            && serverLevel.random.nextFloat() < 0.15F) {
+                        Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, output.copyWithCount(1));
+                    }
+                    if (fengnian && serverLevel.random.nextFloat() < 0.25F) {
+                        Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, output.copyWithCount(1));
+                    }
                 }
             }
             if (harvestedByInteract && level instanceof ServerLevel serverLevel) {

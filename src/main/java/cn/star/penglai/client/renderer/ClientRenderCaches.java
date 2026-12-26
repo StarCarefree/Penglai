@@ -8,6 +8,8 @@ import cn.star.penglai.client.renderer.entity.RefiningCoreOrbRenderer;
 import cn.star.penglai.client.renderer.entity.SafeEntityGeoModel;
 import cn.star.penglai.client.renderer.equipment.PenglaiEquipmentClientModels;
 import cn.star.penglai.client.renderer.tribulation.TribulationLightningRenderer;
+import cn.star.penglai.client.renderer.vfx.PenglaiVfxRenderTypes;
+import cn.star.penglai.client.renderer.vfx.PenglaiVfxTextures;
 import cn.star.penglai.client.ui.PenglaiHudOverlay;
 import cn.star.penglai.client.ui.PenglaiUiRenderer;
 import cn.star.penglai.client.renderer.block.CultivatedHerbBlockEntityRenderer;
@@ -83,6 +85,8 @@ public final class ClientRenderCaches {
         RefiningCoreOrbRenderer.clearGeoCache();
         PenglaiEquipmentClientModels.clearCache();
         ArtProceduralTextures.releaseAll();
+        PenglaiVfxRenderTypes.clearCache();
+        PenglaiVfxTextures.releaseAll();
         CultivatedHerbBlockEntityRenderer.clearCache();
         PenglaiUiRenderer.clearCache();
         PenglaiHudOverlay.clearResourceCache();
@@ -94,5 +98,7 @@ public final class ClientRenderCaches {
         CultivatedHerbBlockEntityRenderer.clearCache();
         ImmortalHerbMobRenderer.clearBoneCache();
         ArtProceduralTextures.releaseAll();
+        PenglaiVfxRenderTypes.clearCache();
+        PenglaiVfxTextures.releaseAll();
     }
 }
