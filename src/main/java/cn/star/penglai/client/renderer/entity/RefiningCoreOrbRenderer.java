@@ -79,7 +79,7 @@ public final class RefiningCoreOrbRenderer extends EntityRenderer<RefiningCoreOr
 
                 @Override
                 public RenderType getRenderType(RefiningCoreOrbEntity animatable, ResourceLocation texture) {
-                    return PenglaiVfxRenderTypes.sculptTranslucent(texture);
+                    return PenglaiVfxRenderTypes.voxelAvatarSolid(texture);
                 }
             }) {
                 @Override
@@ -113,7 +113,10 @@ public final class RefiningCoreOrbRenderer extends EntityRenderer<RefiningCoreOr
             return;
         }
         if (isGeoReady()) {
+            poseStack.pushPose();
+            poseStack.scale(1.25F, 1.25F, 1.25F);
             getOrCreateGeoDelegate().render(entity, entityYaw, partialTick, poseStack, bufferSource, LightTexture.FULL_BRIGHT);
+            poseStack.popPose();
         }
 
         RefiningState.Style style = entity.getStyle();
@@ -134,22 +137,26 @@ public final class RefiningCoreOrbRenderer extends EntityRenderer<RefiningCoreOr
         }
         float age = entity.tickCount + partialTick;
         float alphaMul = computeSmoothAlpha(entity, partialTick);
-        float pulse = 0.48F + 0.10F * Mth.sin(age * 0.28F);
+        float pulse = 0.56F + 0.14F * Mth.sin(age * 0.28F);
 
         poseStack.pushPose();
-        poseStack.translate(0.0F, 0.42F, 0.0F);
-        // 外围脉动指示环放大至 0.78F 并叠暖金白炽核，清晰标定破阵弱点
-        VertexConsumer rib = bufferSource.getBuffer(PenglaiVfxRenderTypes.additiveGlow(PenglaiVfxTextures.energyRibbonTile()));
+        poseStack.translate(0.0F, 0.48F, 0.0F);
+        // 清晰 GL_NEAREST 像素双环脉动指示器标定破阵炼核弱点
+        VertexConsumer rib = bufferSource.getBuffer(PenglaiVfxRenderTypes.pixelAdditive(PenglaiVfxTextures.pxEnergyBeam()));
         poseStack.pushPose();
         poseStack.last().pose().rotateY(age * 0.08F).rotateX(0.35F);
-        ArtGeometryHelper.drawFeatheredRing(rib, poseStack.last(), 0.78F + 0.10F * Mth.sin(age * 0.26F), 0.15F, 0.0F, 22, primary, accent, (int) (215 * alphaMul), age * 0.08F);
+        ArtGeometryHelper.drawFeatheredRing(rib, poseStack.last(), 0.96F + 0.12F * Mth.sin(age * 0.26F), 0.18F, 0.0F, 22, primary, accent, (int) (225 * alphaMul), age * 0.08F);
+        poseStack.popPose();
+        poseStack.pushPose();
+        poseStack.last().pose().rotateY(-age * 0.10F).rotateZ(0.48F);
+        ArtGeometryHelper.drawFeatheredRing(rib, poseStack.last(), 0.72F + 0.08F * Mth.sin(age * 0.30F), 0.13F, 0.0F, 18, accent, primary, (int) (205 * alphaMul), -age * 0.10F);
         poseStack.popPose();
 
         poseStack.pushPose();
         poseStack.last().pose().rotate(this.entityRenderDispatcher.cameraOrientation());
-        VertexConsumer aura = bufferSource.getBuffer(PenglaiVfxRenderTypes.additiveGlow(PenglaiVfxTextures.radialAura()));
-        ArtGeometryHelper.drawBillboardQuad(aura, poseStack.last(), pulse * 2.55F, pulse * 2.55F, primary, (int) (170 * alphaMul));
-        ArtGeometryHelper.drawBillboardQuad(aura, poseStack.last(), pulse * 1.25F, pulse * 1.25F, 0xFFF9E6, (int) (235 * alphaMul));
+        VertexConsumer aura = bufferSource.getBuffer(PenglaiVfxRenderTypes.pixelAdditive(PenglaiVfxTextures.radialAura()));
+        ArtGeometryHelper.drawBillboardQuad(aura, poseStack.last(), pulse * 2.65F, pulse * 2.65F, primary, (int) (180 * alphaMul));
+        ArtGeometryHelper.drawBillboardQuad(aura, poseStack.last(), pulse * 1.32F, pulse * 1.32F, 0xFFF9E6, (int) (240 * alphaMul));
         poseStack.popPose();
         poseStack.popPose();
     }

@@ -68,6 +68,11 @@ public final class PenglaiNetwork {
                 S2CVfxBurstPayload.STREAM_CODEC,
                 S2CVfxBurstPayload::handleClient
         );
+        registrar.playToClient(
+                S2CCelestialEventPayload.TYPE,
+                S2CCelestialEventPayload.STREAM_CODEC,
+                S2CCelestialEventPayload::handleClient
+        );
 
         registrar.playToServer(
                 AttemptBreakthroughPayload.TYPE,

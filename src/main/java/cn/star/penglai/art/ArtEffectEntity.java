@@ -1,5 +1,6 @@
 package cn.star.penglai.art;
 
+import cn.star.penglai.network.S2CCelestialEventPayload;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -55,6 +56,8 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
             SynchedEntityData.defineId(ArtEffectEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> DATA_ARCHETYPE =
             SynchedEntityData.defineId(ArtEffectEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Integer> DATA_CELESTIAL =
+            SynchedEntityData.defineId(ArtEffectEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_TIER =
             SynchedEntityData.defineId(ArtEffectEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> DATA_RADIUS =
@@ -97,10 +100,45 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
     private final Set<UUID> hitEntities = new HashSet<>();
     private final Map<UUID, Integer> perTargetHits = new HashMap<>();
     private final AnimatableInstanceCache animCache = GeckoLibUtil.createInstanceCache(this);
+    public boolean v3BurstTriggered = false;
 
     public ArtEffectEntity(EntityType<? extends ArtEffectEntity> type, Level level) {
         super(type, level);
         this.noPhysics = true;
+    }
+
+    public static CelestialArchetype resolveDefaultCelestial(ArtTier tier, VfxArchetype arch, String kind, int primaryRgb) {
+        if (tier == null || tier.ordinal() < 2) {
+            return CelestialArchetype.NONE;
+        }
+        if ("jiuxiao_bolt".equals(kind) || "xinghe_sword".equals(kind) || "lihuo_trail".equals(kind)) {
+            return CelestialArchetype.NONE;
+        }
+        if ("xushen_chain".equals(kind)) {
+            return CelestialArchetype.XUSHEN_SOUL_ECLIPSE;
+        }
+        VfxArchetype a = arch != null ? arch : VfxArchetype.fromKind(kind);
+        boolean xiantai = tier.ordinal() >= 3;
+        return switch (a) {
+            case TRIBULATION_STORM_DOME -> CelestialArchetype.THUNDER_CATACLYSM;
+            case LIGHTNING_FRACTAL_BOLT -> xiantai ? CelestialArchetype.THUNDER_CATACLYSM : CelestialArchetype.NONE;
+            case STAR_RIVER_SANCTUARY -> CelestialArchetype.STAR_RIVER_DESCENT;
+            case ANCIENT_ARRAY_DOMAIN -> CelestialArchetype.STAR_RIVER_DESCENT;
+            case CANGHAI_TIDAL_CURTAIN, FROST_LOTUS_CRYSTAL -> CelestialArchetype.ABYSSAL_DELUGE;
+            case TWELVE_PETAL_JADE_LOTUS, COLOSSAL_JADE_PILLAR -> CelestialArchetype.PURE_LOTUS_EPOCH;
+            case STASIS_CHRONO_SPHERE, ARMILLARY_TIME_REVERSAL -> CelestialArchetype.CHRONO_STASIS_REALM;
+            case CAUSAL_RIFT_SEVER -> CelestialArchetype.CAUSAL_SKY_REND;
+            case PHOENIX_FLAME_WINGS -> CelestialArchetype.SOLAR_INFERNO_SKY;
+            case SOLAR_INK_VINE_REALM -> {
+                int r = (primaryRgb >> 16) & 0xFF;
+                int g = (primaryRgb >> 8) & 0xFF;
+                int b = primaryRgb & 0xFF;
+                yield (r > 190 && g > 120 && b < 110)
+                        ? CelestialArchetype.SOLAR_INFERNO_SKY
+                        : CelestialArchetype.PURE_LOTUS_EPOCH;
+            }
+            default -> xiantai ? CelestialArchetype.PURE_LOTUS_EPOCH : CelestialArchetype.NONE;
+        };
     }
 
     public static ArtEffectEntity spawn(ServerLevel level,
@@ -114,7 +152,8 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
                                         int colorHex,
                                         float baseDamage) {
         VfxArchetype arch = VfxArchetype.fromKind(kind);
-        return spawn(level, owner, kind, arch, tier, pos, radius, length, durationTicks,
+        CelestialArchetype celestial = resolveDefaultCelestial(tier, arch, kind, colorHex);
+        return spawn(level, owner, kind, arch, celestial, tier, pos, radius, length, durationTicks,
                 colorHex,
                 VfxArchetype.deriveSecondaryRgb(colorHex),
                 VfxArchetype.deriveAccentRgb(colorHex),
@@ -136,7 +175,28 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
                                         int accentColorHex,
                                         float intensity,
                                         float baseDamage) {
+        CelestialArchetype celestial = resolveDefaultCelestial(tier, archetype, kind, primaryColorHex);
+        return spawn(level, owner, kind, archetype, celestial, tier, pos, radius, length, durationTicks,
+                primaryColorHex, secondaryColorHex, accentColorHex, intensity, baseDamage);
+    }
+
+    public static ArtEffectEntity spawn(ServerLevel level,
+                                        ServerPlayer owner,
+                                        String kind,
+                                        VfxArchetype archetype,
+                                        CelestialArchetype celestial,
+                                        ArtTier tier,
+                                        Vec3 pos,
+                                        float radius,
+                                        float length,
+                                        int durationTicks,
+                                        int primaryColorHex,
+                                        int secondaryColorHex,
+                                        int accentColorHex,
+                                        float intensity,
+                                        float baseDamage) {
         VfxArchetype safeArch = archetype != null ? archetype : VfxArchetype.fromKind(kind);
+        CelestialArchetype safeCelestial = celestial != null ? celestial : CelestialArchetype.NONE;
         ArtEffectEntity e = new ArtEffectEntity(PenglaiArtEntities.ART_EFFECT.get(), level);
         e.setPos(pos.x, pos.y, pos.z);
         e.ownerUuid = owner.getUUID();
@@ -144,6 +204,7 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
         e.baseDamage = baseDamage;
         e.setEffectKind(kind);
         e.setArchetype(safeArch);
+        e.setCelestial(safeCelestial);
         e.setTierOrdinal(tier.ordinal());
         e.setRadius(radius);
         e.setLength(length);
@@ -158,13 +219,26 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
         e.setYRotDeg(owner.getYRot());
         e.setXRotDeg(owner.getXRot());
         level.addFreshEntity(e);
+        if (safeCelestial != CelestialArchetype.NONE && !isSubEffectKind(kind)) {
+            boolean xiantai = tier.ordinal() >= ArtTier.XIANTAI_IMMORTAL.ordinal();
+            float skyIntensity = xiantai ? 0.95F : 0.42F;
+            float skyRadius = Math.max(radius * 2.5F, safeCelestial.defaultRadius());
+            int skyDur = xiantai ? Math.max(14, durationTicks - 2) : Math.max(14, durationTicks - 5);
+            S2CCelestialEventPayload.broadcast(level, safeCelestial, pos.x, pos.y, pos.z,
+                    skyRadius, skyDur, primaryColorHex, accentColorHex, skyIntensity);
+        }
         return e;
+    }
+
+    private static boolean isSubEffectKind(String kind) {
+        return "jiuxiao_bolt".equals(kind) || "xinghe_sword".equals(kind) || "lihuo_trail".equals(kind);
     }
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(DATA_KIND, "yulei_bolt");
         builder.define(DATA_ARCHETYPE, "");
+        builder.define(DATA_CELESTIAL, CelestialArchetype.NONE.id());
         builder.define(DATA_TIER, 0);
         builder.define(DATA_RADIUS, 1.5F);
         builder.define(DATA_LENGTH, 2.0F);
@@ -201,6 +275,14 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
 
     public void setArchetypeName(String name) {
         entityData.set(DATA_ARCHETYPE, name == null ? "" : name);
+    }
+
+    public CelestialArchetype getCelestial() {
+        return CelestialArchetype.byId(entityData.get(DATA_CELESTIAL));
+    }
+
+    public void setCelestial(CelestialArchetype celestial) {
+        entityData.set(DATA_CELESTIAL, (celestial != null ? celestial : CelestialArchetype.NONE).id());
     }
 
     public int getSecondaryColorHex() {
@@ -342,14 +424,14 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
 
     @Override
     public AABB getBoundingBoxForCulling() {
-        double r = Math.max(getRadius(), getLength()) + 5.0;
-        double top = Math.max(r + 6.0, 26.0);
-        return new AABB(getX() - r, getY() - 3.0, getZ() - r, getX() + r, getY() + top, getZ() + r);
+        double r = Math.max(getRadius(), 24.0) + 16.0;
+        double top = Math.max(getLength() + 24.0, 128.0);
+        return new AABB(getX() - r, getY() - 8.0, getZ() - r, getX() + r, getY() + top, getZ() + r);
     }
 
     @Override
     public boolean shouldRenderAtSqrDistance(double distanceSq) {
-        return distanceSq < 128.0 * 128.0;
+        return distanceSq < 256.0 * 256.0;
     }
 
     @Override
@@ -652,7 +734,7 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
             double angle = level.random.nextDouble() * Mth.TWO_PI;
             double dist = Math.sqrt(level.random.nextDouble()) * (getRadius() - 2.0);
             Vec3 strikePos = new Vec3(getX() + Math.cos(angle) * dist, getY(), getZ() + Math.sin(angle) * dist);
-            spawn(level, owner, "jiuxiao_bolt", ArtTier.XIANTAI_IMMORTAL, strikePos, 3.5F, 18.0F, 14, 0xFFC599FF, 0.0F);
+            spawn(level, owner, "jiuxiao_bolt", ArtTier.XIANTAI_IMMORTAL, strikePos, 4.5F, 105.0F, 16, 0xFFC599FF, 0.0F);
             for (LivingEntity t : findEnemies(level, owner, strikePos, 4.0, 12.0)) {
                 int hits = perTargetHits.getOrDefault(t.getUUID(), 0);
                 if (hits < 5) {
@@ -687,7 +769,7 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
             double dist = Math.sqrt(level.random.nextDouble()) * (getRadius() - 1.5);
             Vec3 hitPos = new Vec3(getX() + Math.cos(angle) * dist, getY(), getZ() + Math.sin(angle) * dist);
             ArtEffectEntity sword = spawn(level, owner, "xinghe_sword", ArtTier.XIANTAI_IMMORTAL,
-                    hitPos, 2.8F, 10.0F, 18, 0xFF9EC5FF, 0.0F);
+                    hitPos, 4.2F, 42.0F, 20, 0xFF9EC5FF, 0.0F);
             sword.setYRotDeg(level.random.nextFloat() * 360.0F);
             for (LivingEntity t : findEnemies(level, owner, hitPos, 3.0, 8.0)) {
                 int hits = perTargetHits.getOrDefault(t.getUUID(), 0);

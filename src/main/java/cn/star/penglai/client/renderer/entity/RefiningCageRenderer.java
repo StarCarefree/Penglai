@@ -1,16 +1,20 @@
 package cn.star.penglai.client.renderer.entity;
 
 import cn.star.penglai.Penglai;
+import cn.star.penglai.art.CelestialArchetype;
 import cn.star.penglai.client.renderer.ClientRenderCaches;
 import cn.star.penglai.client.renderer.art.ArtGeometryHelper;
+import cn.star.penglai.client.renderer.vfx.CelestialPhenomenonManager;
 import cn.star.penglai.client.renderer.vfx.PenglaiVfxRenderTypes;
 import cn.star.penglai.client.renderer.vfx.PenglaiVfxTextures;
 import cn.star.penglai.client.renderer.vfx.ShaderPassDetector;
+import cn.star.penglai.client.renderer.vfx.TerrainConformMesh;
 import cn.star.penglai.combat.refining.RefiningCageEntity;
 import cn.star.penglai.combat.refining.RefiningState;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -59,9 +63,13 @@ public final class RefiningCageRenderer extends EntityRenderer<RefiningCageEntit
         float age = entity.getAgeTicks() + partialTick;
         float fadeIn = ArtGeometryHelper.smoothstep(0.0F, 12.0F, age);
         if (entity.getPhaseId() >= 3) {
-            return fadeIn * (0.55F + 0.35F * Mth.sin(age * 0.45F));
+            return fadeIn * (0.60F + 0.32F * Mth.sin(age * 0.45F));
         }
-        return fadeIn * 0.92F;
+        return fadeIn * 0.94F;
+    }
+
+    private static int packArgb(int alpha, int rgb) {
+        return (Mth.clamp(alpha, 0, 255) << 24) | (rgb & 0x00FFFFFF);
     }
 
     private GeoEntityRenderer<RefiningCageEntity> getOrCreateGeoDelegate() {
@@ -84,7 +92,7 @@ public final class RefiningCageRenderer extends EntityRenderer<RefiningCageEntit
 
                 @Override
                 public RenderType getRenderType(RefiningCageEntity animatable, ResourceLocation texture) {
-                    return PenglaiVfxRenderTypes.sculptTranslucent(texture);
+                    return PenglaiVfxRenderTypes.voxelAvatarSolid(texture);
                 }
             }) {
                 @Override
@@ -125,10 +133,13 @@ public final class RefiningCageRenderer extends EntityRenderer<RefiningCageEntit
         if (ShaderPassDetector.isShadowPass()) {
             return;
         }
+        Minecraft mc = Minecraft.getInstance();
+        ClientLevel level = mc != null ? mc.level : null;
         RefiningState.Style style = entity.getStyle();
         float age = entity.getAgeTicks() + partialTick;
         int phase = entity.getPhaseId();
         float alphaMul = computeSmoothAlpha(entity, partialTick);
+        double ex = entity.getX(), ey = entity.getY(), ez = entity.getZ();
 
         int primary, secondary, accent;
         ResourceLocation ribbonTex;
@@ -137,22 +148,21 @@ public final class RefiningCageRenderer extends EntityRenderer<RefiningCageEntit
                 primary = 0xE86A8C;
                 secondary = 0x5E1F34;
                 accent = 0xFFEBF0;
-                ribbonTex = PenglaiVfxTextures.energyRibbonTile();
+                ribbonTex = PenglaiVfxTextures.pxEnergyBeam();
             }
             case WILLOW_COCOON -> {
                 primary = 0x62DDA8;
                 secondary = 0x1D4F3E;
                 accent = 0xEBFFF6;
-                ribbonTex = PenglaiVfxTextures.energyRibbonTile();
+                ribbonTex = PenglaiVfxTextures.pxEnergyBeam();
             }
             default -> {
                 primary = 0xF0B252;
                 secondary = 0x613A14;
                 accent = 0xFFF5D9;
-                ribbonTex = PenglaiVfxTextures.flameSilkTile();
+                ribbonTex = PenglaiVfxTextures.pxFlamePillar();
             }
         }
-        // 阶段 2/3 渐变至灼热绯赤金凸显爆裂危机
         if (phase >= 2) {
             float danger = phase >= 3 ? 0.90F : 0.45F + 0.20F * Mth.sin(age * 0.35F);
             primary = ArtGeometryHelper.lerpColor(primary, 0xE84B2A, danger);
@@ -160,36 +170,50 @@ public final class RefiningCageRenderer extends EntityRenderer<RefiningCageEntit
             accent = ArtGeometryHelper.lerpColor(accent, 0xFFF0C2, danger);
         }
 
+        // 阶段 >= 1 激活局部暗赤炼狱雾氛（每 20t 轻刷一次避免频繁覆盖）
+        if (phase >= 1 && entity.getAgeTicks() % 20 == 0) {
+            CelestialPhenomenonManager.trigger(CelestialArchetype.SOLAR_INFERNO_SKY,
+                    ex, ey, ez, 48.0F, 65, primary, accent, phase >= 2 ? 0.46F : 0.32F);
+        }
+
         if (isGeoReady()) {
             poseStack.pushPose();
-            poseStack.scale(1.35F, 1.35F, 1.35F);
+            poseStack.scale(1.65F, 1.75F, 1.65F);
             getOrCreateGeoDelegate().render(entity, entityYaw, partialTick, poseStack, bufferSource, LightTexture.FULL_BRIGHT);
             poseStack.popPose();
         }
 
-        // 外围 V2 炼阵与双螺旋灵带叠加（雕塑就绪时仍继续叠加）
-        float radius = phase == 0 ? 1.55F + 0.12F * Mth.sin(age * 0.22F) : 2.05F;
+        float radius = phase == 0 ? 5.2F + 0.35F * Mth.sin(age * 0.22F) : 8.0F;
         poseStack.pushPose();
-        VertexConsumer veil = bufferSource.getBuffer(PenglaiVfxRenderTypes.softVeil(PenglaiVfxTextures.inkCloudTile()));
-        ArtGeometryHelper.drawFeatheredDisc(veil, poseStack.last(), radius * 1.15F, 0.04F, 24, secondary, secondary, (int) (78 * alphaMul));
+        // 1. 贴合地形起伏的暗墨焦灼炼阵衬底
+        if (level != null) {
+            VertexConsumer veil = bufferSource.getBuffer(PenglaiVfxRenderTypes.pixelVeil(PenglaiVfxTextures.pxTerrainScorch()));
+            TerrainConformMesh.renderConformingOverlay(level, poseStack, veil, ex, ey, ez,
+                    radius * 1.05F, packArgb((int) (145 * alphaMul), secondary), 1.3F, 0.0F, TerrainConformMesh.UvMode.TILED_SURFACE, 0.0F);
+        }
 
-        VertexConsumer arr = bufferSource.getBuffer(PenglaiVfxRenderTypes.additiveCrisp(PenglaiVfxTextures.arrayOuterRing()));
-        poseStack.pushPose();
-        poseStack.translate(0.0F, 0.08F, 0.0F);
-        poseStack.last().pose().rotateY(age * 0.025F);
-        ArtGeometryHelper.drawFlatDisc(arr, poseStack.last(), radius * 1.05F, 0.0F, primary, (int) ((phase == 0 ? 165 : 215) * alphaMul));
-        poseStack.popPose();
+        // 2. 贴地外环炼妖古阵 + 八卦内芯
+        if (level != null) {
+            VertexConsumer arr = bufferSource.getBuffer(PenglaiVfxRenderTypes.pixelAdditive(PenglaiVfxTextures.pxArrayBand()));
+            TerrainConformMesh.renderConformingOverlay(level, poseStack, arr, ex, ey, ez,
+                    radius, packArgb((int) ((phase == 0 ? 185 : 225) * alphaMul), primary), 1.0F, age * 0.025F, TerrainConformMesh.UvMode.POLAR_RING, 0.70F);
 
-        VertexConsumer rib = bufferSource.getBuffer(PenglaiVfxRenderTypes.additiveGlow(ribbonTex));
-        ArtGeometryHelper.drawFeatheredRing(rib, poseStack.last(), radius, 0.24F, 0.10F, 24, primary, accent, (int) (175 * alphaMul), age * 0.05F);
+            VertexConsumer coreArr = bufferSource.getBuffer(PenglaiVfxRenderTypes.pixelAdditive(PenglaiVfxTextures.pxBaguaCore()));
+            TerrainConformMesh.renderConformingOverlay(level, poseStack, coreArr, ex, ey, ez,
+                    radius * 0.56F, packArgb((int) (195 * alphaMul), accent), 1.0F, -age * 0.035F, TerrainConformMesh.UvMode.RADIAL_DISC, 0.0F);
+        }
+
+        // 3. 庄严双螺旋像素炼火带与炉柱光幕
+        VertexConsumer rib = bufferSource.getBuffer(PenglaiVfxRenderTypes.pixelAdditive(ribbonTex));
+        ArtGeometryHelper.drawFeatheredRing(rib, poseStack.last(), radius * 0.38F, 0.36F, 0.14F, 24, primary, accent, (int) (195 * alphaMul), age * 0.05F);
         if (phase >= 1) {
-            for (int i = 0; i < 2; i++) {
-                ArtGeometryHelper.drawHelixRibbon3D(rib, poseStack.last(), radius * 0.96F, radius * 0.88F, 2.85F,
-                        1.25F, age * 0.09F + i * Mth.PI, 0.20F, 20, primary, accent, (int) (175 * alphaMul), -age * 0.14F);
+            for (int i = 0; i < 3; i++) {
+                ArtGeometryHelper.drawHelixRibbon3D(rib, poseStack.last(), radius * 0.42F, radius * 0.34F, 5.2F,
+                        1.45F, age * 0.09F + i * (Mth.TWO_PI / 3.0F), 0.28F, 20, primary, accent, (int) (190 * alphaMul), -age * 0.14F);
             }
             if (!isGeoReady()) {
-                ArtGeometryHelper.drawScrollingCylinder(rib, poseStack.last(), radius * 0.92F, radius * 0.86F, 2.6F,
-                        20, age * 0.03F, -age * 0.10F, 3.0F, 1.0F, primary, (int) (95 * alphaMul));
+                ArtGeometryHelper.drawScrollingCylinder(rib, poseStack.last(), 2.2F, 1.9F, 4.8F,
+                        16, age * 0.03F, -age * 0.12F, 3.0F, 1.5F, primary, (int) (120 * alphaMul));
             }
         }
         poseStack.popPose();

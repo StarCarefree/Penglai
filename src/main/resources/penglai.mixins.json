@@ -7,6 +7,8 @@
     "RangedAttributeAccessor"
   ],
   "client": [
+    "client.DynamicQaWindowMixin",
+    "client.DynamicQaMouseMixin"
   ],
   "injectors": {
     "defaultRequire": 1

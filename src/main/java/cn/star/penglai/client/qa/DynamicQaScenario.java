@@ -14,23 +14,31 @@ public final class DynamicQaScenario {
     }
 
     public enum CameraPreset {
-        CLOSE_FRONT(0.5, -2.5, 180.0F, -4.0F, false),
-        MID_FRONT(0.5, 2.0, 180.0F, -11.0F, false),
-        WIDE_SKY(0.5, 8.0, 180.0F, -18.0F, false),
-        SELF_THIRD_BACK(0.5, -10.0, 180.0F, -8.0F, true),
-        XUSHEN_SIDE(-2.6, -9.8, -106.0F, 0.0F, false);
+        CLOSE_FRONT(0.5, 1.0, 1.0, 180.0F, -6.0F, 74, false),
+        MID_FRONT_LOW(0.5, 1.5, 4.0, 180.0F, -6.0F, 74, false),
+        HUALONG_WIDE(0.5, 4.0, 14.0, 180.0F, -14.0F, 82, false),
+        COSMIC_SKY(0.5, 5.0, 24.0, 180.0F, -22.0F, 88, false),
+        SELF_THIRD_BACK(0.5, 0.0, -10.0, 180.0F, -8.0F, 74, true),
+        COSMIC_ORBIT(0.5, 0.0, -10.0, 180.0F, -10.0F, 88, false),
+        XUSHEN_SIDE(-2.5, 0.0, -10.5, -102.0F, -7.0F, 86, false),
+        FORMATION_OVERLOOK(0.5, 3.5, 3.0, 180.0F, 8.0F, 76, false);
 
         public final double playerX;
+        public final double playerYOffset;
         public final double playerZ;
         public final float yaw;
         public final float pitch;
+        public final int fov;
         public final boolean thirdPersonBack;
 
-        CameraPreset(double playerX, double playerZ, float yaw, float pitch, boolean thirdPersonBack) {
+        CameraPreset(double playerX, double playerYOffset, double playerZ,
+                     float yaw, float pitch, int fov, boolean thirdPersonBack) {
             this.playerX = playerX;
+            this.playerYOffset = playerYOffset;
             this.playerZ = playerZ;
             this.yaw = yaw;
             this.pitch = pitch;
+            this.fov = fov;
             this.thirdPersonBack = thirdPersonBack;
         }
     }
@@ -83,11 +91,11 @@ public final class DynamicQaScenario {
             boolean special
     ) {
         public int[] captureTicks() {
-            int dur = Math.max(8, durationTicks);
-            int f1 = Math.max(1, Math.round(dur * 0.15F));
-            int f2 = Math.max(f1 + 1, Math.round(dur * 0.45F));
-            int f3 = Math.max(f2 + 1, Math.round(dur * 0.72F));
-            int f4 = Math.max(f3 + 1, Math.min(dur - 1, Math.round(dur * 0.90F)));
+            int dur = Math.max(10, durationTicks);
+            int f1 = Math.max(1, Math.round(dur * 0.18F));
+            int f2 = Math.max(f1 + 1, Math.round(dur * 0.48F));
+            int f3 = Math.max(f2 + 1, Math.round(dur * 0.75F));
+            int f4 = Math.max(f3 + 1, Math.min(dur - 1, Math.round(dur * 0.92F)));
             return new int[]{f1, f2, f3, f4};
         }
 
@@ -103,90 +111,90 @@ public final class DynamicQaScenario {
         }
     }
 
-    public static final float[] FRAME_PROGRESS_LABELS = {0.15F, 0.45F, 0.72F, 0.90F};
+    public static final float[] FRAME_PROGRESS_LABELS = {0.00F, 0.18F, 0.48F, 0.75F, 0.92F};
     public static final double ARENA_CENTER_X = 0.5;
     public static final double ARENA_FLOOR_Y = -60.0;
     public static final double ARENA_CENTER_Z = -10.0;
 
     private static final List<VfxCase> CORE_VFX_CASES = List.of(
-            // 道宫 5 大母版
+            // 道宫 5 大母版（中近景 FOV 74°，展示清晰像素纹理、贴地爬坡与碎屑）
             art("qingfeng_blade", "青风刃", "道宫", "SPIRIT_ARC_SLASH",
-                    "qingfeng_blade", ArtTier.DAOGONG_MINOR, 1.3F, 2.0F, 28, 0xFFA2E8D8,
-                    CameraPreset.CLOSE_FRONT, 1.2, 0.08F, 0.0F),
+                    "qingfeng_blade", ArtTier.DAOGONG_MINOR, 3.6F, 5.5F, 28, 0xFFA2E8D8,
+                    CameraPreset.CLOSE_FRONT, 1.4, 0.08F, 0.0F),
             art("yulei_bolt", "御雷术", "道宫", "LIGHTNING_FRACTAL_BOLT",
-                    "yulei_bolt", ArtTier.DAOGONG_MINOR, 1.5F, 12.0F, 24, 0xFF8BE8FF,
-                    CameraPreset.MID_FRONT, 0.0, 0.0F, 0.0F),
+                    "yulei_bolt", ArtTier.DAOGONG_MINOR, 3.8F, 14.0F, 26, 0xFF8BE8FF,
+                    CameraPreset.MID_FRONT_LOW, 0.0, 0.0F, 0.0F),
             art("luoshui_ring", "洛水赋", "道宫", "JADE_RIPPLE_WARD",
-                    "luoshui_ring", ArtTier.DAOGONG_MINOR, 4.8F, 0.6F, 28, 0xFF7FDAD2,
-                    CameraPreset.CLOSE_FRONT, 0.12, 0.0F, 0.0F),
+                    "luoshui_ring", ArtTier.DAOGONG_MINOR, 6.5F, 1.2F, 30, 0xFF7FDAD2,
+                    CameraPreset.MID_FRONT_LOW, 0.12, 0.0F, 0.0F),
             art("xuanshi_wall", "玄石障", "道宫", "TALISMAN_VEIL_BARRIER",
-                    "xuanshi_wall", ArtTier.DAOGONG_MINOR, 2.0F, 2.6F, 44, 0xFF9AC0B8,
+                    "xuanshi_wall", ArtTier.DAOGONG_MINOR, 3.6F, 4.2F, 44, 0xFF9AC0B8,
                     CameraPreset.CLOSE_FRONT, 0.0, 0.0F, 0.0F),
             art("shenhuo_plume", "神火诀", "道宫", "GALE_SPIRAL_VORTEX",
-                    "shenhuo_plume", ArtTier.DAOGONG_MINOR, 1.4F, 2.4F, 30, 0xFFFF8F52,
-                    CameraPreset.CLOSE_FRONT, 1.0, 0.05F, 0.0F),
+                    "shenhuo_plume", ArtTier.DAOGONG_MINOR, 3.2F, 4.8F, 32, 0xFFFF8F52,
+                    CameraPreset.CLOSE_FRONT, 1.2, 0.06F, 0.0F),
 
-            // 四极 3 大母版
+            // 四极 3 大母版（中近景 FOV 74°）
             art("luangu_wave", "乱古斧罡", "四极", "SUNDERING_WAVE_CLEAVE",
-                    "luangu_wave", ArtTier.SIJI_WEAPON, 2.4F, 7.5F, 28, 0xFFE6BE6B,
-                    CameraPreset.CLOSE_FRONT, 0.4, 0.12F, 0.0F),
+                    "luangu_wave", ArtTier.SIJI_WEAPON, 8.5F, 10.0F, 30, 0xFFE6BE6B,
+                    CameraPreset.MID_FRONT_LOW, 0.4, 0.12F, 0.0F),
             art("liuyun_trail", "流云刺", "四极", "SPEAR_STREAK_PIERCE",
-                    "liuyun_trail", ArtTier.SIJI_WEAPON, 1.6F, 7.6F, 26, 0xFFD9F3F0,
-                    CameraPreset.CLOSE_FRONT, 1.6, 0.0F, 0.0F),
+                    "liuyun_trail", ArtTier.SIJI_WEAPON, 4.2F, 12.0F, 28, 0xFFD9F3F0,
+                    CameraPreset.CLOSE_FRONT, 1.8, 0.0F, 0.0F),
             art("qinglian_orbit", "青莲回锋", "四极", "ORBITING_SWORD_CROWN",
-                    "qinglian_orbit", ArtTier.SIJI_WEAPON, 2.3F, 1.8F, 44, 0xFF7CE0BD,
+                    "qinglian_orbit", ArtTier.SIJI_WEAPON, 3.6F, 3.0F, 44, 0xFF7CE0BD,
                     CameraPreset.SELF_THIRD_BACK, 0.9, 0.0F, 0.0F),
 
-            // 化龙 4 大母版
+            // 化龙 4 大母版（中广角 FOV 82°, pitch=-14°, 镇压山河尺度）
             art("liangyi_array", "两仪剑阵", "化龙", "ANCIENT_ARRAY_DOMAIN",
-                    "liangyi_array", ArtTier.HUALONG_HIGH, 6.2F, 5.5F, 64, 0xFFDAEBF5,
-                    CameraPreset.MID_FRONT, 0.08, 0.0F, 0.0F),
+                    "liangyi_array", ArtTier.HUALONG_HIGH, 22.0F, 26.0F, 64, 0xFFDAEBF5,
+                    CameraPreset.HUALONG_WIDE, 0.08, 0.0F, 0.0F),
             art("xuanbing_lotus", "玄冰封川", "化龙", "FROST_LOTUS_CRYSTAL",
-                    "xuanbing_lotus", ArtTier.HUALONG_HIGH, 4.2F, 4.8F, 40, 0xFF9BE7FF,
-                    CameraPreset.MID_FRONT, 0.0, 0.0F, 0.0F),
+                    "xuanbing_lotus", ArtTier.HUALONG_HIGH, 18.0F, 24.0F, 44, 0xFF9BE7FF,
+                    CameraPreset.HUALONG_WIDE, 0.0, 0.0F, 0.0F),
             art("lihuo_phoenix", "离火焚空", "化龙", "PHOENIX_FLAME_WINGS",
-                    "lihuo_phoenix", ArtTier.HUALONG_HIGH, 3.6F, 7.5F, 32, 0xFFFF7A3B,
-                    CameraPreset.MID_FRONT, 1.6, 0.06F, 0.06F),
+                    "lihuo_phoenix", ArtTier.HUALONG_HIGH, 20.0F, 26.0F, 36, 0xFFFF7A3B,
+                    CameraPreset.HUALONG_WIDE, 5.0, 0.10F, 0.10F),
             art("qiutian_finger", "囚天指", "化龙", "COLOSSAL_JADE_PILLAR",
-                    "qiutian_finger", ArtTier.HUALONG_HIGH, 3.8F, 12.0F, 36, 0xFF83DEC2,
-                    CameraPreset.WIDE_SKY, 0.0, 0.0F, 0.0F),
+                    "qiutian_finger", ArtTier.HUALONG_HIGH, 20.0F, 40.0F, 40, 0xFF83DEC2,
+                    CameraPreset.HUALONG_WIDE, 0.0, 0.0F, 0.0F),
 
-            // 仙台与秘术 8 大母版
-            art("jiuxiao_cloud", "九霄神雷·云雷解耦", "仙台", "TRIBULATION_STORM_DOME",
-                    "jiuxiao_cloud", ArtTier.XIANTAI_IMMORTAL, 10.5F, 17.0F, 68, 0xFFC599FF,
-                    CameraPreset.WIDE_SKY, 0.0, 0.0F, 0.0F),
-            art("xinghe_dome", "星河倾泻·穹剑解耦", "仙台", "STAR_RIVER_SANCTUARY",
-                    "xinghe_dome", ArtTier.XIANTAI_IMMORTAL, 10.0F, 14.5F, 64, 0xFF9EC5FF,
-                    CameraPreset.WIDE_SKY, 0.0, 0.0F, 0.0F),
-            art("canghai_wave", "沧海覆天", "仙台", "CANGHAI_TIDAL_CURTAIN",
-                    "canghai_wave", ArtTier.XIANTAI_IMMORTAL, 6.0F, 7.0F, 36, 0xFF4CD6C8,
-                    CameraPreset.MID_FRONT, 0.0, 0.05F, 0.07F),
-            art("qinglian_sanctuary", "青莲净世", "仙台", "TWELVE_PETAL_JADE_LOTUS",
-                    "qinglian_sanctuary", ArtTier.XIANTAI_IMMORTAL, 6.5F, 5.0F, 60, 0xFF7CE8C5,
-                    CameraPreset.MID_FRONT, 0.10, 0.0F, 0.0F),
-            art("dingxian_seal", "定仙术", "仙台", "STASIS_CHRONO_SPHERE",
-                    "dingxian_seal", ArtTier.XIANTAI_IMMORTAL, 2.2F, 4.5F, 48, 0xFFE9F2FF,
-                    CameraPreset.CLOSE_FRONT, 0.95, 0.0F, 0.0F),
-            art("sushi_astrolabe", "溯时归元", "仙台", "ARMILLARY_TIME_REVERSAL",
-                    "sushi_astrolabe", ArtTier.XIANTAI_IMMORTAL, 3.6F, 4.0F, 44, 0xFFFFE59E,
-                    CameraPreset.SELF_THIRD_BACK, 0.4, 0.0F, 0.0F),
-            art("duanyin_rift", "断因斩果·缩地折痕", "仙台", "CAUSAL_RIFT_SEVER",
-                    "duanyin_line", ArtTier.XIANTAI_IMMORTAL, 2.6F, 12.0F, 36, 0xFFE6E9F5,
-                    CameraPreset.MID_FRONT, 1.4, 0.0F, 0.0F),
-            art("xushen_chain", "虚神缚魂链", "秘术", "SOLAR_INK_VINE_REALM",
-                    "xushen_chain", ArtTier.SPECIAL_SECRET, 1.8F, 12.0F, 36, 0xFFD98CEB,
+            // 仙台与秘术 8 大母版（广角仰望苍穹 FOV 88°, pitch=-22°, 改天换地全览）
+            art("jiuxiao_cloud", "九霄神雷·劫渊压天", "仙台", "TRIBULATION_STORM_DOME",
+                    "jiuxiao_cloud", ArtTier.XIANTAI_IMMORTAL, 34.0F, 98.0F, 72, 0xFFC599FF,
+                    CameraPreset.COSMIC_SKY, 0.0, 0.0F, 0.0F),
+            art("xinghe_dome", "星河倾泻·永夜星穹", "仙台", "STAR_RIVER_SANCTUARY",
+                    "xinghe_dome", ArtTier.XIANTAI_IMMORTAL, 36.0F, 92.0F, 68, 0xFF9EC5FF,
+                    CameraPreset.COSMIC_SKY, 0.0, 0.0F, 0.0F),
+            art("canghai_wave", "沧海覆天·巨浪横扫", "仙台", "CANGHAI_TIDAL_CURTAIN",
+                    "canghai_wave", ArtTier.XIANTAI_IMMORTAL, 30.0F, 32.0F, 44, 0xFF4CD6C8,
+                    CameraPreset.COSMIC_SKY, 0.0, 0.08F, 0.14F),
+            art("qinglian_sanctuary", "青莲净世·重塑净土", "仙台", "TWELVE_PETAL_JADE_LOTUS",
+                    "qinglian_sanctuary", ArtTier.XIANTAI_IMMORTAL, 28.0F, 30.0F, 64, 0xFF7CE8C5,
+                    CameraPreset.COSMIC_SKY, 0.10, 0.0F, 0.0F),
+            art("dingxian_seal", "定仙术·太初时停", "仙台", "STASIS_CHRONO_SPHERE",
+                    "dingxian_seal", ArtTier.XIANTAI_IMMORTAL, 24.0F, 38.0F, 52, 0xFFE9F2FF,
+                    CameraPreset.COSMIC_SKY, 0.95, 0.0F, 0.0F),
+            art("sushi_astrolabe", "溯时归元·逆转浑天", "仙台", "ARMILLARY_TIME_REVERSAL",
+                    "sushi_astrolabe", ArtTier.XIANTAI_IMMORTAL, 26.0F, 40.0F, 48, 0xFFFFE59E,
+                    CameraPreset.COSMIC_ORBIT, 0.4, 0.0F, 0.0F),
+            art("duanyin_rift", "断因斩果·苍穹撕裂", "仙台", "CAUSAL_RIFT_SEVER",
+                    "duanyin_line", ArtTier.XIANTAI_IMMORTAL, 26.0F, 46.0F, 44, 0xFFE6E9F5,
+                    CameraPreset.COSMIC_SKY, 2.5, 0.0F, 0.0F),
+            art("xushen_chain", "虚神缚魂链·蚀天", "秘术", "SOLAR_INK_VINE_REALM",
+                    "xushen_chain", ArtTier.SPECIAL_SECRET, 24.0F, 68.0F, 38, 0xFFD98CEB,
                     CameraPreset.XUSHEN_SIDE, 1.2, 0.0F, 0.0F),
 
             // 3 组特殊核心系统
             special("tribulation_zixiao", "仙三渡劫·紫霄神雷", "渡劫", "TRIBULATION_LIGHTNING",
-                    SpawnKind.TRIBULATION_LIGHTNING, "tribulation_zixiao", 4.0F, 24.0F, 40, 0xFFD69EFF,
-                    CameraPreset.WIDE_SKY),
+                    SpawnKind.TRIBULATION_LIGHTNING, "tribulation_zixiao", 14.0F, 115.0F, 44, 0xFFD69EFF,
+                    CameraPreset.COSMIC_SKY),
             special("refining_cage", "活炼·炼妖丹炉与灵核", "活炼", "REFINING_FURNACE_CAGE",
-                    SpawnKind.REFINING_CAGE, "refining_cage", 2.6F, 3.0F, 52, 0xFFFF9B47,
+                    SpawnKind.REFINING_CAGE, "refining_cage", 6.5F, 8.0F, 52, 0xFFFF9B47,
                     CameraPreset.CLOSE_FRONT),
             special("formation_spirit", "阵法·灵玉聚灵大阵", "阵法", "FORMATION_CORE_ARRAY",
-                    SpawnKind.FORMATION_ARRAY, "spirit_gathering", 6.0F, 4.0F, 48, 0xFF5EEAD4,
-                    CameraPreset.MID_FRONT)
+                    SpawnKind.FORMATION_ARRAY, "spirit_gathering", 8.0F, 6.0F, 48, 0xFF5EEAD4,
+                    CameraPreset.FORMATION_OVERLOOK)
     );
 
     private DynamicQaScenario() {

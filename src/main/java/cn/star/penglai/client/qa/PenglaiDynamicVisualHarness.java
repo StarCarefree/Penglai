@@ -131,8 +131,8 @@ public final class PenglaiDynamicVisualHarness {
     }
 
     private record ManifestCaseStats(String lighting, String id, String archetype,
-                                     float minFps, float avgFps, float avgFrameMs,
-                                     String particles, String sheetPath) {
+                                     float f0AvgFps, float minFps, float avgFps, float avgFrameMs,
+                                     String particles, int debrisCount, String skyState, String sheetPath) {
     }
 
     private final String phase = System.getProperty("penglai.dynamicQa.phase", "all");
@@ -140,7 +140,7 @@ public final class PenglaiDynamicVisualHarness {
     private final String filter = System.getProperty("penglai.dynamicQa.filter", "");
     private final int targetWidth = parseIntProp("penglai.dynamicQa.width", 1280, 640, 2560);
     private final int targetHeight = parseIntProp("penglai.dynamicQa.height", 720, 360, 1440);
-    private final Path outDir = Path.of(System.getProperty("penglai.dynamicQa.out", "_visual_audit/dynamic_mc"));
+    private final Path outDir = Path.of(System.getProperty("penglai.dynamicQa.out", "_visual_audit/dynamic_mc_v3"));
 
     private final List<DynamicQaScenario.LightingMode> lightingModes;
     private final List<DynamicQaScenario.VfxCase> vfxCases;
@@ -191,10 +191,12 @@ public final class PenglaiDynamicVisualHarness {
     private boolean lightingApplied = false;
     private boolean warmupDone = false;
     private boolean caseSpawned = false;
+    private boolean caseF0Ready = false;
+    private int caseBaselineTicks = 0;
     private int caseServerTicks = 0;
     private int nextFrameSlot = 0;
     private int[] currentCaptureTicks = new int[0];
-    private BufferedImage[] currentCaseFrames = new BufferedImage[4];
+    private BufferedImage[] currentCaseFrames = new BufferedImage[5];
     private final List<UUID> activeOrbIds = Collections.synchronizedList(new ArrayList<>());
     private volatile Vec3 activeCageCenter = Vec3.ZERO;
     private volatile boolean activeTribulationStruck = false;
@@ -204,10 +206,15 @@ public final class PenglaiDynamicVisualHarness {
     private volatile float activeCamAnchorPitch = 11.0F;
 
     private long lastFrameNanos = 0L;
+    private float f0FrameMsSum = 0.0F;
+    private int f0FrameSamples = 0;
+    private float caseF0AvgFps = 0.0F;
     private float caseFrameMsSum = 0.0F;
     private float caseMaxFrameMs = 0.0F;
     private int caseFrameSamples = 0;
     private String caseParticleSample = "N/A";
+    private int caseDebrisSample = 0;
+    private String caseSkySample = "NONE";
 
     private CaptureRequest pendingCapture = null;
     private int settleFramesBeforeCapture = 0;
@@ -293,10 +300,12 @@ public final class PenglaiDynamicVisualHarness {
                 windowConfigured = true;
                 mc.options.pauseOnLostFocus = false;
                 mc.options.bobView().set(false);
-                mc.options.fov().set(70);
-                mc.options.renderDistance().set(8);
-                mc.getWindow().setWindowed(targetWidth, targetHeight);
-                // 后台隐身抓拍：保留 FBO 正常渲染尺寸且绝不抢占前台焦点与系统鼠标
+                mc.options.fov().set(74);
+                mc.options.renderDistance().set(12);
+                if (mc.getWindow().getWidth() != targetWidth || mc.getWindow().getHeight() != targetHeight) {
+                    mc.getWindow().setWindowed(targetWidth, targetHeight);
+                }
+                // 双重防御：DynamicQaWindowMixin 已在第 0ms 隐身创建，此处再次确保绝不显窗或抢焦点
                 org.lwjgl.glfw.GLFW.glfwHideWindow(mc.getWindow().getWindow());
             }
             if (mc.mouseHandler != null && mc.mouseHandler.isMouseGrabbed()) {
@@ -345,14 +354,19 @@ public final class PenglaiDynamicVisualHarness {
             return;
         }
         long now = System.nanoTime();
-        if (state == State.STAGE_B_RUN_CASE && caseSpawned && lastFrameNanos != 0L) {
+        if (state == State.STAGE_B_RUN_CASE && lastFrameNanos != 0L) {
             float ms = (now - lastFrameNanos) / 1_000_000.0F;
             if (ms > 0.05F && ms < 2000.0F) {
-                caseFrameMsSum += ms;
-                if (ms > caseMaxFrameMs) {
-                    caseMaxFrameMs = ms;
+                if (caseSpawned) {
+                    caseFrameMsSum += ms;
+                    if (ms > caseMaxFrameMs) {
+                        caseMaxFrameMs = ms;
+                    }
+                    caseFrameSamples++;
+                } else if (!caseF0Ready) {
+                    f0FrameMsSum += ms;
+                    f0FrameSamples++;
                 }
-                caseFrameSamples++;
             }
         }
         lastFrameNanos = now;
@@ -795,8 +809,10 @@ public final class PenglaiDynamicVisualHarness {
 
     private void tickStageBWarmup(Minecraft mc) {
         if (stateTicks == 1 && mc.player != null) {
-            DynamicQaScenario.CameraPreset cam = DynamicQaScenario.CameraPreset.MID_FRONT;
+            DynamicQaScenario.CameraPreset cam = DynamicQaScenario.CameraPreset.COSMIC_SKY;
             mc.options.hideGui = true;
+            mc.options.fov().set(cam.fov);
+            mc.options.renderDistance().set(12);
             mc.options.setCameraType(CameraType.FIRST_PERSON);
             lockCamera = true;
             lockedYaw = cam.yaw;
@@ -806,20 +822,26 @@ public final class PenglaiDynamicVisualHarness {
                 server.execute(() -> {
                     ServerPlayer sp = firstPlayer(server);
                     if (sp != null) {
-                        sp.teleportTo(server.overworld(), cam.playerX, DynamicQaScenario.ARENA_FLOOR_Y, cam.playerZ, cam.yaw, cam.pitch);
+                        sp.getAbilities().flying = true;
+                        sp.onUpdateAbilities();
+                        sp.teleportTo(server.overworld(), cam.playerX,
+                                DynamicQaScenario.ARENA_FLOOR_Y + cam.playerYOffset,
+                                cam.playerZ, cam.yaw, cam.pitch);
                     }
                 });
             }
             return;
         }
-        if (stateTicks == 12) {
+        if (stateTicks == 16) {
             clearClientParticles(mc);
+            clearV3VisualManagers();
         }
-        // 首例开拍前预热 15 tick，让 GPU 着色器与区块网格进入稳态以消除冷启动帧率毛刺
-        if (stateTicks >= 15) {
+        // 12 区块山水演武场预热 20 tick，确保远山区块网格与着色器就绪再采集 F0/FPS 基准
+        if (stateTicks >= 20) {
             warmupDone = true;
             lastFrameNanos = 0L;
             clearClientParticles(mc);
+            clearV3VisualManagers();
             transition(State.STAGE_B_RUN_CASE);
         }
     }
@@ -839,34 +861,75 @@ public final class PenglaiDynamicVisualHarness {
         DynamicQaScenario.LightingMode lighting = lightingModes.get(lightingIndex);
         DynamicQaScenario.VfxCase vfxCase = vfxCases.get(caseIndex);
 
+        if (!caseF0Ready && !caseSpawned) {
+            DynamicQaScenario.CameraPreset cam = vfxCase.camera();
+            if (caseBaselineTicks == 0) {
+                clearClientParticles(mc);
+                clearV3VisualManagers();
+                caseServerTicks = 0;
+                nextFrameSlot = 0;
+                currentCaptureTicks = vfxCase.captureTicks();
+                currentCaseFrames = new BufferedImage[5];
+                activeOrbIds.clear();
+                activeCageId = null;
+                activeTribulationStruck = false;
+                activeCamAnchorEntityId.set(-1);
+                f0FrameMsSum = 0.0F;
+                f0FrameSamples = 0;
+                caseF0AvgFps = 0.0F;
+                caseFrameMsSum = 0.0F;
+                caseMaxFrameMs = 0.0F;
+                caseFrameSamples = 0;
+                caseParticleSample = "N/A";
+                caseDebrisSample = 0;
+                caseSkySample = "NONE";
+                lastFrameNanos = 0L;
+
+                mc.options.hideGui = true;
+                mc.options.fov().set(cam.fov);
+                mc.options.setCameraType(cam.thirdPersonBack ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON);
+                restoreCameraEntity(mc);
+                lockCamera = true;
+                lockedYaw = cam.yaw;
+                lockedPitch = cam.pitch;
+                applyLockedRotation(mc.player, cam.yaw, cam.pitch);
+
+                server.execute(() -> {
+                    ServerLevel level = server.overworld();
+                    ServerPlayer sp = firstPlayer(server);
+                    if (sp == null) {
+                        return;
+                    }
+                    sp.getAbilities().flying = true;
+                    sp.onUpdateAbilities();
+                    sp.teleportTo(level, cam.playerX,
+                            DynamicQaScenario.ARENA_FLOOR_Y + cam.playerYOffset,
+                            cam.playerZ, cam.yaw, cam.pitch);
+                    prepareDetachedCameraAnchorIfNeeded(level, vfxCase);
+                });
+            }
+            caseBaselineTicks++;
+            if (caseBaselineTicks >= 6) {
+                float f0Ms = f0FrameSamples > 0 ? f0FrameMsSum / f0FrameSamples : 0.0F;
+                caseF0AvgFps = f0Ms > 0.001F ? 1000.0F / f0Ms : Math.max(0.0F, mc.getFps());
+                Path f0Path = outDir.resolve("raw/" + lighting.id + "/" + vfxCase.id() + "_f0.png");
+                requestCapture("vfx_f0_" + lighting.id, f0Path, 2, (img, path) -> {
+                    currentCaseFrames[0] = img;
+                    submitWritePng(img, path);
+                    caseF0Ready = true;
+                    caseBaselineTicks = 0;
+                    lastFrameNanos = 0L;
+                });
+            }
+            return;
+        }
+
         if (!caseSpawned) {
-            clearClientParticles(mc);
             caseSpawned = true;
             caseServerTicks = 0;
             nextFrameSlot = 0;
-            currentCaptureTicks = vfxCase.captureTicks();
-            currentCaseFrames = new BufferedImage[4];
-            activeOrbIds.clear();
-            activeCageId = null;
-            activeTribulationStruck = false;
-            activeCamAnchorEntityId.set(-1);
-            caseFrameMsSum = 0.0F;
-            caseMaxFrameMs = 0.0F;
-            caseFrameSamples = 0;
-            caseParticleSample = "N/A";
             lastFrameNanos = 0L;
-
             DynamicQaScenario.CameraPreset cam = vfxCase.camera();
-            mc.options.hideGui = true;
-            mc.options.setCameraType(cam.thirdPersonBack ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON);
-            if (mc.player != null && mc.getCameraEntity() != mc.player) {
-                mc.setCameraEntity(mc.player);
-            }
-            lockCamera = true;
-            lockedYaw = cam.yaw;
-            lockedPitch = cam.pitch;
-            applyLockedRotation(mc.player, cam.yaw, cam.pitch);
-
             server.execute(() -> {
                 try {
                     ServerLevel level = server.overworld();
@@ -874,7 +937,9 @@ public final class PenglaiDynamicVisualHarness {
                     if (sp == null) {
                         return;
                     }
-                    sp.teleportTo(level, cam.playerX, DynamicQaScenario.ARENA_FLOOR_Y, cam.playerZ, cam.yaw, cam.pitch);
+                    sp.teleportTo(level, cam.playerX,
+                            DynamicQaScenario.ARENA_FLOOR_Y + cam.playerYOffset,
+                            cam.playerZ, cam.yaw, cam.pitch);
                     spawnScenarioOnServer(level, sp, vfxCase);
                 } catch (Throwable t) {
                     recordError("Failed to spawn QA case " + vfxCase.id(), t);
@@ -892,12 +957,21 @@ public final class PenglaiDynamicVisualHarness {
 
         if (nextFrameSlot < 4 && caseServerTicks >= currentCaptureTicks[nextFrameSlot]) {
             int slot = nextFrameSlot;
-            if (slot == 2 && mc.particleEngine != null) {
-                caseParticleSample = mc.particleEngine.countParticles();
+            if (slot == 1) {
+                if (mc.particleEngine != null) {
+                    caseParticleSample = mc.particleEngine.countParticles();
+                }
+                caseDebrisSample = queryV3DebrisCount();
+                caseSkySample = queryV3SkyState();
+            } else if (slot == 2 && caseDebrisSample == 0) {
+                caseDebrisSample = queryV3DebrisCount();
+                if ("NONE".equals(caseSkySample)) {
+                    caseSkySample = queryV3SkyState();
+                }
             }
             Path rawPath = outDir.resolve("raw/" + lighting.id + "/" + vfxCase.id() + "_f" + (slot + 1) + ".png");
             requestCapture("vfx_" + lighting.id, rawPath, 0, (img, path) -> {
-                currentCaseFrames[slot] = img;
+                currentCaseFrames[slot + 1] = img;
                 submitWritePng(img, path);
                 nextFrameSlot++;
                 if (nextFrameSlot >= 4) {
@@ -911,22 +985,26 @@ public final class PenglaiDynamicVisualHarness {
                                      DynamicQaScenario.VfxCase vfxCase,
                                      Minecraft mc) {
         BufferedImage[] framesSnapshot = currentCaseFrames;
-        currentCaseFrames = new BufferedImage[4];
+        currentCaseFrames = new BufferedImage[5];
 
+        float f0Fps = caseF0AvgFps;
         float avgMs = caseFrameSamples > 0 ? caseFrameMsSum / caseFrameSamples : 0.0F;
         float avgFps = avgMs > 0.001F ? 1000.0F / avgMs : Math.max(0.0F, mc.getFps());
         float minFps = caseMaxFrameMs > 0.001F ? 1000.0F / caseMaxFrameMs : avgFps;
         String particleInfo = caseParticleSample;
+        int debrisCount = caseDebrisSample;
+        String skyState = caseSkySample;
 
         Path sheetPath = outDir.resolve("sheets/" + lighting.id + "_" + vfxCase.id() + ".png");
         manifestCases.add(new ManifestCaseStats(
                 lighting.id, vfxCase.id(), vfxCase.archetypeLabel(),
-                minFps, avgFps, avgMs, particleInfo, relativizePath(sheetPath)
+                f0Fps, minFps, avgFps, avgMs, particleInfo, debrisCount, skyState, relativizePath(sheetPath)
         ));
         submitTask(() -> {
             try {
                 BufferedImage sheet = DynamicQaSheetComposer.composeTimelineSheet(
-                        lighting, vfxCase, framesSnapshot, minFps, avgFps, avgMs, particleInfo);
+                        lighting, vfxCase, framesSnapshot, f0Fps, minFps, avgFps, avgMs,
+                        particleInfo, debrisCount, skyState);
                 DynamicQaSheetComposer.writePng(sheet, sheetPath);
             } catch (IOException e) {
                 recordError("Failed to compose timeline sheet " + sheetPath, e);
@@ -935,6 +1013,7 @@ public final class PenglaiDynamicVisualHarness {
 
         restoreCameraEntity(mc);
         clearClientParticles(mc);
+        clearV3VisualManagers();
         IntegratedServer server = mc.getSingleplayerServer();
         if (server != null) {
             server.execute(() -> clearArena(server.overworld()));
@@ -946,13 +1025,66 @@ public final class PenglaiDynamicVisualHarness {
         if (stateTicks == 1) {
             restoreCameraEntity(mc);
             clearClientParticles(mc);
+            clearV3VisualManagers();
         }
         if (stateTicks >= 10) {
             clearClientParticles(mc);
+            clearV3VisualManagers();
             caseIndex++;
             caseSpawned = false;
+            caseF0Ready = false;
+            caseBaselineTicks = 0;
             transition(State.STAGE_B_RUN_CASE);
         }
+    }
+
+    private static final String[] V3_MANAGER_CLASSES = {
+            "cn.star.penglai.client.renderer.vfx.CelestialPhenomenonManager",
+            "cn.star.penglai.client.renderer.vfx.FloatingBlockDebrisManager",
+            "cn.star.penglai.client.renderer.vfx.TerrainOverlayDecalManager",
+            "cn.star.penglai.client.renderer.vfx.PenglaiCameraImpulse"
+    };
+
+    private static void clearV3VisualManagers() {
+        for (String className : V3_MANAGER_CLASSES) {
+            try {
+                Class<?> cls = Class.forName(className);
+                try {
+                    cls.getMethod("clearAll").invoke(null);
+                } catch (NoSuchMethodException ignored) {
+                    cls.getMethod("clear").invoke(null);
+                }
+            } catch (Throwable ignored) {
+                // 并发组尚未落盘时静默跳过，联编后自动生效清空天象/浮石/贴地覆层/震动
+            }
+        }
+    }
+
+    private static int queryV3DebrisCount() {
+        try {
+            Class<?> cls = Class.forName("cn.star.penglai.client.renderer.vfx.FloatingBlockDebrisManager");
+            Object res = cls.getMethod("activeCount").invoke(null);
+            return res instanceof Number n ? n.intValue() : 0;
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    private static String queryV3SkyState() {
+        try {
+            Class<?> cls = Class.forName("cn.star.penglai.client.renderer.vfx.CelestialPhenomenonManager");
+            try {
+                Object res = cls.getMethod("debugSummary").invoke(null);
+                if (res != null) {
+                    return res.toString();
+                }
+            } catch (NoSuchMethodException ignored) {
+                Object active = cls.getMethod("hasActiveSky").invoke(null);
+                return Boolean.TRUE.equals(active) ? "ACTIVE" : "NONE";
+            }
+        } catch (Throwable ignored) {
+        }
+        return "NONE";
     }
 
     private void restoreCameraEntity(Minecraft mc) {
@@ -1056,13 +1188,55 @@ public final class PenglaiDynamicVisualHarness {
         }
     }
 
+    private void prepareDetachedCameraAnchorIfNeeded(ServerLevel level, DynamicQaScenario.VfxCase c) {
+        String id = c.id();
+        double eyeX, eyeY, eyeZ, targetX, targetY, targetZ;
+        if (id.equals("xushen_chain")) {
+            eyeX = 9.8;
+            eyeY = DynamicQaScenario.ARENA_FLOOR_Y + 4.8;
+            eyeZ = 5.3;
+            targetX = 0.2;
+            targetY = DynamicQaScenario.ARENA_FLOOR_Y + 11.5;
+            targetZ = -11.5;
+        } else if (id.equals("sushi_astrolabe")) {
+            eyeX = 0.5;
+            eyeY = DynamicQaScenario.ARENA_FLOOR_Y + 6.0;
+            eyeZ = 20.0;
+            targetX = 0.5;
+            targetY = DynamicQaScenario.ARENA_FLOOR_Y + 14.5;
+            targetZ = -10.0;
+        } else {
+            return;
+        }
+        ArmorStand camAnchor = EntityType.ARMOR_STAND.create(level);
+        if (camAnchor == null) {
+            return;
+        }
+        double dx = targetX - eyeX;
+        double dy = targetY - eyeY;
+        double dz = targetZ - eyeZ;
+        double horiz = Math.sqrt(dx * dx + dz * dz);
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, horiz));
+        camAnchor.setPos(eyeX, eyeY - camAnchor.getEyeHeight(), eyeZ);
+        camAnchor.setInvisible(true);
+        camAnchor.setNoGravity(true);
+        camAnchor.setInvulnerable(true);
+        camAnchor.addTag(DUMMY_TAG);
+        applyLockedRotation(camAnchor, yaw, pitch);
+        level.addFreshEntity(camAnchor);
+        activeCamAnchorYaw = yaw;
+        activeCamAnchorPitch = pitch;
+        activeCamAnchorEntityId.set(camAnchor.getId());
+    }
+
     private void spawnArtEffectCase(ServerLevel level, ServerPlayer owner, DynamicQaScenario.VfxCase c, Vec3 center) {
         String id = c.id();
         if (id.equals("liuyun_trail")) {
             double yawRad = Math.toRadians(-72.0);
-            double dx = -Math.sin(yawRad) * 3.8;
-            double dz = Math.cos(yawRad) * 3.8;
-            double y = DynamicQaScenario.ARENA_FLOOR_Y + 1.6;
+            double dx = -Math.sin(yawRad) * 6.0;
+            double dz = Math.cos(yawRad) * 6.0;
+            double y = DynamicQaScenario.ARENA_FLOOR_Y + 1.8;
             Vec3 start = new Vec3(DynamicQaScenario.ARENA_CENTER_X - dx, y, DynamicQaScenario.ARENA_CENTER_Z - dz);
             Vec3 end = new Vec3(DynamicQaScenario.ARENA_CENTER_X + dx, y, DynamicQaScenario.ARENA_CENTER_Z + dz);
             ArtEffectEntity e = ArtEffectEntity.spawn(level, owner, c.effectKind(), c.tier(),
@@ -1073,18 +1247,18 @@ public final class PenglaiDynamicVisualHarness {
         }
         if (id.equals("duanyin_rift")) {
             LivingEntity target = spawnDummy(level, EntityType.VILLAGER,
-                    new Vec3(3.8, DynamicQaScenario.ARENA_FLOOR_Y, -11.0));
-            Vec3 origin = new Vec3(-3.5, DynamicQaScenario.ARENA_FLOOR_Y + 1.4, -9.0);
+                    new Vec3(8.5, DynamicQaScenario.ARENA_FLOOR_Y, -12.0));
+            Vec3 origin = new Vec3(-8.5, DynamicQaScenario.ARENA_FLOOR_Y + 2.6, -9.0);
             ArtEffectEntity line = ArtEffectEntity.spawn(level, owner, "duanyin_line", ArtTier.XIANTAI_IMMORTAL,
-                    origin, 1.4F, 10.0F, c.durationTicks(), 0xFFE6E9F5, 0.0F);
-            line.setTargetPos(new Vec3(3.8, DynamicQaScenario.ARENA_FLOOR_Y + 1.2, -11.0));
+                    origin, 2.2F, 22.0F, c.durationTicks(), 0xFFE6E9F5, 0.0F);
+            line.setTargetPos(new Vec3(8.5, DynamicQaScenario.ARENA_FLOOR_Y + 2.4, -12.0));
             if (target != null) {
                 line.setTargetEntityUuid(target.getUUID());
             }
             ArtEffectEntity rift = ArtEffectEntity.spawn(level, owner, "suodi_rift", ArtTier.XIANTAI_IMMORTAL,
-                    new Vec3(-4.0, DynamicQaScenario.ARENA_FLOOR_Y + 1.1, -11.5), 2.4F, 7.5F,
+                    new Vec3(-9.0, DynamicQaScenario.ARENA_FLOOR_Y + 2.8, -12.5), 4.0F, 18.0F,
                     c.durationTicks(), 0xFF8BEAD8, 0.0F);
-            rift.setTargetPos(new Vec3(2.8, DynamicQaScenario.ARENA_FLOOR_Y + 1.1, -13.5));
+            rift.setTargetPos(new Vec3(7.5, DynamicQaScenario.ARENA_FLOOR_Y + 2.8, -15.5));
             return;
         }
         if (id.equals("dingxian_seal")) {
@@ -1100,7 +1274,7 @@ public final class PenglaiDynamicVisualHarness {
         if (id.equals("xushen_chain")) {
             // 仅 SHENLIU_SHENGYAO / ZHENLONG_BOSS 满足 canSubjugateSaint，且 setNoAi 阻断其被动自愈
             LivingEntity saint = spawnDummy(level, PenglaiEntities.SHENLIU_SHENGYAO.get(),
-                    new Vec3(3.0, DynamicQaScenario.ARENA_FLOOR_Y, -11.4));
+                    new Vec3(5.0, DynamicQaScenario.ARENA_FLOOR_Y, -13.0));
             if (saint != null) {
                 saint.setYRot(74.0F);
                 saint.setYHeadRot(74.0F);
@@ -1110,31 +1284,6 @@ public final class PenglaiDynamicVisualHarness {
                     LOGGER.info("QA xushen_chain target ready: hp={}/{}, canSubjugate={}",
                             sb.getHealth(), sb.getMaxHealth(), sb.canBeSubjugatedByXushen());
                 }
-            }
-            ArmorStand camAnchor = EntityType.ARMOR_STAND.create(level);
-            if (camAnchor != null) {
-                double eyeX = 5.5;
-                double eyeY = DynamicQaScenario.ARENA_FLOOR_Y + 2.8;
-                double eyeZ = -6.5;
-                double midX = 0.2;
-                double midY = DynamicQaScenario.ARENA_FLOOR_Y + 1.5;
-                double midZ = -10.6;
-                double dx = midX - eyeX;
-                double dy = midY - eyeY;
-                double dz = midZ - eyeZ;
-                double horiz = Math.sqrt(dx * dx + dz * dz);
-                float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-                float pitch = (float) -Math.toDegrees(Math.atan2(dy, horiz));
-                camAnchor.setPos(eyeX, eyeY - camAnchor.getEyeHeight(), eyeZ);
-                camAnchor.setInvisible(true);
-                camAnchor.setNoGravity(true);
-                camAnchor.setInvulnerable(true);
-                camAnchor.addTag(DUMMY_TAG);
-                applyLockedRotation(camAnchor, yaw, pitch);
-                level.addFreshEntity(camAnchor);
-                activeCamAnchorYaw = yaw;
-                activeCamAnchorPitch = pitch;
-                activeCamAnchorEntityId.set(camAnchor.getId());
             }
             ArtEffectEntity chain = ArtEffectEntity.spawn(level, owner, c.effectKind(), c.tier(),
                     owner.position().add(0.0, 1.2, 0.0), c.radius(), c.length(), c.durationTicks(), c.colorHex(), 0.0F);
@@ -1146,15 +1295,15 @@ public final class PenglaiDynamicVisualHarness {
         }
 
         if (id.equals("canghai_wave")) {
-            Vec3 spawnPos = new Vec3(-1.8, DynamicQaScenario.ARENA_FLOOR_Y, -14.5);
+            Vec3 spawnPos = new Vec3(-4.0, DynamicQaScenario.ARENA_FLOOR_Y, -22.0);
             ArtEffectEntity entity = ArtEffectEntity.spawn(level, owner, c.effectKind(), c.tier(),
                     spawnPos, c.radius(), c.length(), c.durationTicks(), c.colorHex(), 0.0F);
             entity.setVelocityVec(new Vec3(c.velX(), 0.0, c.velZ()));
-            entity.setYRotDeg(-35.0F);
+            entity.setYRotDeg(-30.0F);
             return;
         }
         if (id.equals("lihuo_phoenix")) {
-            Vec3 spawnPos = new Vec3(-2.5, DynamicQaScenario.ARENA_FLOOR_Y + 1.6, -13.5);
+            Vec3 spawnPos = new Vec3(-5.0, DynamicQaScenario.ARENA_FLOOR_Y + 5.0, -20.0);
             ArtEffectEntity entity = ArtEffectEntity.spawn(level, owner, c.effectKind(), c.tier(),
                     spawnPos, c.radius(), c.length(), c.durationTicks(), c.colorHex(), 0.0F);
             entity.setVelocityVec(new Vec3(c.velX(), 0.0, c.velZ()));
@@ -1229,8 +1378,8 @@ public final class PenglaiDynamicVisualHarness {
 
     private void clearArena(ServerLevel level) {
         AABB box = new AABB(
-                DynamicQaScenario.ARENA_CENTER_X - 36.0, DynamicQaScenario.ARENA_FLOOR_Y - 6.0, DynamicQaScenario.ARENA_CENTER_Z - 36.0,
-                DynamicQaScenario.ARENA_CENTER_X + 36.0, DynamicQaScenario.ARENA_FLOOR_Y + 48.0, DynamicQaScenario.ARENA_CENTER_Z + 36.0
+                DynamicQaScenario.ARENA_CENTER_X - 64.0, DynamicQaScenario.ARENA_FLOOR_Y - 8.0, DynamicQaScenario.ARENA_CENTER_Z - 64.0,
+                DynamicQaScenario.ARENA_CENTER_X + 64.0, DynamicQaScenario.ARENA_FLOOR_Y + 140.0, DynamicQaScenario.ARENA_CENTER_Z + 64.0
         );
         for (Entity e : level.getEntities((Entity) null, box, ent ->
                 ent instanceof ArtEffectEntity
@@ -1263,55 +1412,161 @@ public final class PenglaiDynamicVisualHarness {
         BlockState whiteJade = PenglaiJadeBlocks.WHITE_JADE_BRICKS.get().defaultBlockState();
         BlockState chiseledJade = PenglaiJadeBlocks.CHISELED_WHITE_JADE.get().defaultBlockState();
         BlockState celadon = PenglaiJadeBlocks.CELADON_JADE_STELE_WALL.get().defaultBlockState();
+        BlockState jadeRock = PenglaiNatureBlocks.IMMORTAL_JADE_ROCK.get().defaultBlockState();
+        BlockState jadeStairs = PenglaiJadeBlocks.WHITE_JADE_STAIRS.get().defaultBlockState();
+        BlockState balustrade = PenglaiJadeBlocks.WHITE_JADE_BALUSTRADE.get().defaultBlockState();
         BlockState moss = PenglaiNatureBlocks.SPIRIT_MOSS_SOIL.get().defaultBlockState();
+        BlockState grass = Blocks.GRASS_BLOCK.defaultBlockState();
+        BlockState dirt = Blocks.DIRT.defaultBlockState();
+        BlockState stone = Blocks.STONE.defaultBlockState();
+        BlockState deepslate = Blocks.DEEPSLATE.defaultBlockState();
+        BlockState calcite = Blocks.CALCITE.defaultBlockState();
+        BlockState snow = Blocks.SNOW_BLOCK.defaultBlockState();
+        BlockState sand = Blocks.SAND.defaultBlockState();
+        BlockState water = Blocks.WATER.defaultBlockState();
+        BlockState shortGrass = Blocks.SHORT_GRASS.defaultBlockState();
         BlockState pillar = PenglaiJadeBlocks.WHITE_JADE_PILLAR.get().defaultBlockState();
         BlockState lantern = PenglaiJadeBlocks.JADE_LANTERN.get().defaultBlockState();
         BlockState pineLog = PenglaiNatureBlocks.AZURE_PINE_LOG.get().defaultBlockState();
         BlockState pineLeaves = PenglaiNatureBlocks.AZURE_PINE_LEAVES.get().defaultBlockState();
+        BlockState peachLog = PenglaiNatureBlocks.PENGLAI_PEACH_LOG.get().defaultBlockState();
+        BlockState peachLeaves = PenglaiNatureBlocks.PENGLAI_PEACH_LEAVES.get().defaultBlockState();
         BlockState orchid = PenglaiNatureBlocks.SPIRIT_ORCHID.get().defaultBlockState();
         BlockState lily = PenglaiNatureBlocks.MIST_LILY.get().defaultBlockState();
 
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        for (int x = -14; x <= 14; x++) {
-            for (int z = -24; z <= 12; z++) {
-                boolean inCore = x >= -6 && x <= 6 && z >= -16 && z <= -4;
-                boolean onBorder = inCore && (x == -6 || x == 6 || z == -16 || z == -4);
-                boolean isCorner = (x == -6 || x == 6) && (z == -16 || z == -4);
-                BlockState state = moss;
+
+        // 1. 广域地面基座（覆盖至 12 区块视角近景与远景山脚，杜绝广角露边）
+        for (int x = -48; x <= 48; x++) {
+            for (int z = -60; z <= 32; z++) {
+                boolean inPlaza = x >= -6 && x <= 5 && z >= -20 && z <= -4;
+                boolean onBorder = inPlaza && (x == -6 || x == 5 || z == -20 || z == -4);
+                boolean isCorner = (x == -6 || x == 5) && (z == -20 || z == -4);
+                boolean inPond = x >= 3 && x <= 14 && z >= -15 && z <= -6;
+                if (inPond) {
+                    pos.set(x, floorY - 1, z);
+                    level.setBlock(pos, sand, 2);
+                    pos.set(x, floorY, z);
+                    level.setBlock(pos, water, 2);
+                    continue;
+                }
+                BlockState state = (Math.abs(x) <= 18 && z >= -28 && z <= 14) ? moss : grass;
                 if (isCorner) {
                     state = chiseledJade;
                 } else if (onBorder) {
                     state = celadon;
-                } else if (inCore) {
+                } else if (inPlaza) {
                     state = whiteJade;
                 }
                 pos.set(x, floorY, z);
                 level.setBlock(pos, state, 2);
-                for (int y = floorY + 1; y <= floorY + 12; y++) {
-                    pos.set(x, y, z);
-                    if (!level.getBlockState(pos).isAir()) {
-                        level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2);
-                    }
+            }
+        }
+
+        // 2. 中央阶梯高台（检验 TerrainConformMesh 贴阶与爬坡 0 悬空）
+        for (int x = -4; x <= 4; x++) {
+            for (int z = -25; z <= -21; z++) {
+                pos.set(x, floorY + 1, z);
+                level.setBlock(pos, celadon, 2);
+                pos.set(x, floorY + 2, z);
+                level.setBlock(pos, whiteJade, 2);
+            }
+            level.setBlock(new BlockPos(x, floorY + 1, -20), jadeStairs, 2);
+            level.setBlock(new BlockPos(x, floorY + 2, -21), chiseledJade, 2);
+        }
+        level.setBlock(new BlockPos(-4, floorY + 3, -25), balustrade, 2);
+        level.setBlock(new BlockPos(4, floorY + 3, -25), balustrade, 2);
+
+        // 3. 左侧自然草坡（高差 0 -> +4 格，检验真实草/土方块碎屑与失重浮石多样性）
+        for (int x = -22; x <= -7; x++) {
+            for (int z = -24; z <= -2; z++) {
+                double dx = (x + 15.0) / 8.0;
+                double dz = (z + 13.0) / 11.0;
+                double bell = Math.max(0.0, 1.0 - (dx * dx * 0.72 + dz * dz * 0.65));
+                int h = (int) Math.round(bell * 4.2);
+                if (h <= 0) {
+                    continue;
+                }
+                for (int dy = 1; dy <= h; dy++) {
+                    pos.set(x, floorY + dy, z);
+                    level.setBlock(pos, dy == h ? grass : dirt, 2);
+                }
+                if (((x * 13 + z * 7) & 3) == 0) {
+                    pos.set(x, floorY + h + 1, z);
+                    level.setBlock(pos, ((x + z) & 1) == 0 ? shortGrass : orchid, 2);
                 }
             }
         }
 
-        int[][] lampCoords = {{-6, -4}, {6, -4}, {-6, -16}, {6, -16}};
+        // 4. 远景青岩山脉剪影（z = -92 ~ -60，高 24~46 格，烘托 AFTER_SKY 天穹异象真实景深）
+        for (int x = -48; x <= 48; x++) {
+            for (int z = -92; z <= -60; z++) {
+                double ridgeZ = 1.0 - Math.abs((z + 76.0) / 16.0);
+                double wave = 0.52
+                        + 0.28 * Math.sin(x * 0.085 + 0.6)
+                        + 0.22 * Math.cos(x * 0.17 - z * 0.06)
+                        + 0.14 * Math.sin(x * 0.29 + 1.9);
+                int peakH = (int) Math.round(Math.max(0.0, ridgeZ) * wave * 48.0);
+                if (peakH <= 1) {
+                    continue;
+                }
+                int baseY = Math.max(floorY + 1, floorY + peakH - 9);
+                for (int y = baseY; y <= floorY + peakH; y++) {
+                    int rel = y - floorY;
+                    BlockState bs;
+                    if (rel >= 36) {
+                        bs = snow;
+                    } else if (rel >= 28) {
+                        bs = calcite;
+                    } else if (rel >= 14) {
+                        bs = ((x + y + z) & 3) == 0 ? jadeRock : stone;
+                    } else {
+                        bs = deepslate;
+                    }
+                    pos.set(x, y, z);
+                    level.setBlock(pos, bs, 2);
+                }
+            }
+        }
+
+        // 5. 玉灯柱、青松与灵桃林（体素尺度参照物）
+        int[][] lampCoords = {{-6, -4}, {5, -4}, {-6, -16}, {2, -16}};
         for (int[] c : lampCoords) {
             level.setBlock(new BlockPos(c[0], floorY + 1, c[1]), pillar, 2);
             level.setBlock(new BlockPos(c[0], floorY + 2, c[1]), lantern, 2);
         }
 
-        int[][] treeCoords = {{-10, -18, 7}, {10, -18, 6}, {-11, -10, 6}, {11, -10, 7}};
-        for (int[] t : treeCoords) {
-            buildAzurePine(level, t[0], floorY + 1, t[1], t[2], pineLog, pineLeaves);
+        int[][] pineCoords = {
+                {-16, -22, 8}, {16, -20, 7}, {-20, -12, 9}, {20, -12, 8},
+                {-26, -34, 10}, {24, -36, 9}, {-10, -40, 8}, {12, -42, 8}
+        };
+        for (int[] t : pineCoords) {
+            int groundY = Math.max(floorY + 1, terrainTopHint(t[0], t[1], floorY));
+            buildAzurePine(level, t[0], groundY, t[1], t[2], pineLog, pineLeaves);
         }
 
-        int[][] flowerCoords = {{-8, -14}, {8, -14}, {-9, -6}, {9, -6}, {-3, -19}, {3, -19}};
+        int[][] peachCoords = {{-12, -8, 6}, {18, -6, 6}, {-24, -18, 7}, {28, -24, 6}};
+        for (int[] t : peachCoords) {
+            int groundY = Math.max(floorY + 1, terrainTopHint(t[0], t[1], floorY));
+            buildAzurePine(level, t[0], groundY, t[1], t[2], peachLog, peachLeaves);
+        }
+
+        int[][] flowerCoords = {{-5, -14}, {2, -6}, {-3, -2}, {4, -3}, {-9, -20}, {16, -12}};
         for (int i = 0; i < flowerCoords.length; i++) {
             int[] f = flowerCoords[i];
-            level.setBlock(new BlockPos(f[0], floorY + 1, f[1]), i % 2 == 0 ? orchid : lily, 2);
+            int fy = terrainTopHint(f[0], f[1], floorY);
+            level.setBlock(new BlockPos(f[0], fy, f[1]), i % 2 == 0 ? orchid : lily, 2);
         }
+    }
+
+    private static int terrainTopHint(int x, int z, int floorY) {
+        if (x >= -22 && x <= -7 && z >= -24 && z <= -2) {
+            double dx = (x + 15.0) / 8.0;
+            double dz = (z + 13.0) / 11.0;
+            double bell = Math.max(0.0, 1.0 - (dx * dx * 0.72 + dz * dz * 0.65));
+            return floorY + 1 + (int) Math.round(bell * 4.2);
+        }
+        return floorY + 1;
     }
 
     private void buildAzurePine(ServerLevel level, int x, int y0, int z, int height,
@@ -1557,10 +1812,13 @@ public final class PenglaiDynamicVisualHarness {
                         .append("\"lighting\":\"").append(jsonEscape(cs.lighting())).append("\",")
                         .append("\"id\":\"").append(jsonEscape(cs.id())).append("\",")
                         .append("\"archetype\":\"").append(jsonEscape(cs.archetype())).append("\",")
+                        .append("\"f0AvgFps\":").append(String.format(Locale.ROOT, "%.1f", cs.f0AvgFps())).append(',')
                         .append("\"minFps\":").append(String.format(Locale.ROOT, "%.1f", cs.minFps())).append(',')
                         .append("\"avgFps\":").append(String.format(Locale.ROOT, "%.1f", cs.avgFps())).append(',')
                         .append("\"avgFrameMs\":").append(String.format(Locale.ROOT, "%.2f", cs.avgFrameMs())).append(',')
                         .append("\"particles\":\"").append(jsonEscape(cs.particles())).append("\",")
+                        .append("\"debrisCount\":").append(cs.debrisCount()).append(',')
+                        .append("\"skyState\":\"").append(jsonEscape(cs.skyState())).append("\",")
                         .append("\"sheet\":\"").append(jsonEscape(cs.sheetPath())).append("\"")
                         .append('}').append(i + 1 < manifestCases.size() ? ",\n" : "\n");
             }

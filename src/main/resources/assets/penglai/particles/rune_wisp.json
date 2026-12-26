@@ -1,5 +1,8 @@
 {
   "textures": [
-    "penglai:rune_wisp"
+    "penglai:rune_wisp",
+    "penglai:rune_wisp_1",
+    "penglai:rune_wisp_2",
+    "penglai:rune_wisp_3"
   ]
 }

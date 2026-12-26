@@ -629,7 +629,7 @@ public final class ArtGeometryHelper {
         }
     }
 
-    // 8. 动态翻涌 3D 曲面浪墙（浪脊向前卷曲，底边与两侧边界 alpha 羽化归 0）
+    // 8. 多峰非对称前卷海啸巨浪墙（顶脊前钩 >90° 形成真实中空翻卷浪筒，边缘平滑羽化归 0）
     public static void drawDynamicTidalSurface3D(VertexConsumer vc, PoseStack.Pose pose,
                                                  float width, float height, float curlDepth,
                                                  int wSegs, int hSegs, float age, float vScroll,
@@ -645,10 +645,19 @@ public final class ArtGeometryHelper {
         for (int j = 0; j < hSegs; j++) {
             float v0 = j / (float) hSegs;
             float v1 = (j + 1) / (float) hSegs;
-            float vertFade0 = smoothstep(0.0F, 0.22F, v0) * smoothstep(1.0F, 0.84F, v0);
-            float vertFade1 = smoothstep(0.0F, 0.22F, v1) * smoothstep(1.0F, 0.84F, v1);
-            int c0 = lerpColor(bodyRgb, crestRgb, v0 * v0);
-            int c1 = lerpColor(bodyRgb, crestRgb, v1 * v1);
+            float vertFade0 = smoothstep(0.0F, 0.16F, v0) * smoothstep(1.0F, 0.88F, v0);
+            float vertFade1 = smoothstep(0.0F, 0.16F, v1) * smoothstep(1.0F, 0.88F, v1);
+            int c0 = lerpColor(bodyRgb, crestRgb, Math.min(1.0F, v0 * v0 * 1.15F));
+            int c1 = lerpColor(bodyRgb, crestRgb, Math.min(1.0F, v1 * v1 * 1.15F));
+
+            float ang0 = v0 * Mth.PI * 1.18F;
+            float ang1 = v1 * Mth.PI * 1.18F;
+            float curl0 = Mth.sin(ang0) * curlDepth + (v0 > 0.60F ? (v0 - 0.60F) * curlDepth * 0.85F : 0.0F);
+            float curl1 = Mth.sin(ang1) * curlDepth + (v1 > 0.60F ? (v1 - 0.60F) * curlDepth * 0.85F : 0.0F);
+            float hook0 = v0 > 0.72F ? (v0 - 0.72F) * (v0 - 0.72F) * height * 1.15F : 0.0F;
+            float hook1 = v1 > 0.72F ? (v1 - 0.72F) * (v1 - 0.72F) * height * 1.15F : 0.0F;
+            float tv0 = vBase + v0 * 1.6F;
+            float tv1 = vBase + v1 * 1.6F;
 
             for (int i = 0; i < wSegs; i++) {
                 float u0 = i / (float) wSegs;
@@ -656,38 +665,33 @@ public final class ArtGeometryHelper {
                 float x0 = -hw + width * u0;
                 float x1 = -hw + width * u1;
 
-                float side0 = smoothstep(0.0F, 0.16F, u0) * smoothstep(1.0F, 0.84F, u0);
-                float side1 = smoothstep(0.0F, 0.16F, u1) * smoothstep(1.0F, 0.84F, u1);
+                float side0 = smoothstep(0.0F, 0.12F, u0) * smoothstep(1.0F, 0.88F, u0);
+                float side1 = smoothstep(0.0F, 0.12F, u1) * smoothstep(1.0F, 0.88F, u1);
 
-                float arch0 = 0.72F + 0.28F * Mth.sin(u0 * Mth.PI);
-                float arch1 = 0.72F + 0.28F * Mth.sin(u1 * Mth.PI);
+                float arch0 = tidalCrestHeightScale(u0, age);
+                float arch1 = tidalCrestHeightScale(u1, age);
                 float wave0 = tidalWaveOffset(u0, age);
                 float wave1 = tidalWaveOffset(u1, age);
 
-                float y00 = v0 * height * arch0 + wave0 * v0 * 0.45F;
-                float y10 = v0 * height * arch1 + wave1 * v0 * 0.45F;
-                float y01 = v1 * height * arch0 + wave0 * v1 * 0.45F;
-                float y11 = v1 * height * arch1 + wave1 * v1 * 0.45F;
+                float y00 = v0 * height * arch0 - hook0 * arch0 + wave0 * v0 * 0.55F;
+                float y10 = v0 * height * arch1 - hook0 * arch1 + wave1 * v0 * 0.55F;
+                float y01 = v1 * height * arch0 - hook1 * arch0 + wave0 * v1 * 0.55F;
+                float y11 = v1 * height * arch1 - hook1 * arch1 + wave1 * v1 * 0.55F;
 
-                float curl0 = Mth.sin(v0 * Mth.PI * 0.92F) * curlDepth + v0 * v0 * curlDepth * 0.38F;
-                float curl1 = Mth.sin(v1 * Mth.PI * 0.92F) * curlDepth + v1 * v1 * curlDepth * 0.38F;
-                float z00 = curl0 + wave0 * 0.42F;
-                float z10 = curl0 + wave1 * 0.42F;
-                float z01 = curl1 + wave0 * 0.42F;
-                float z11 = curl1 + wave1 * 0.42F;
+                float z00 = curl0 * (0.65F + 0.35F * arch0) + wave0 * 0.48F;
+                float z10 = curl0 * (0.65F + 0.35F * arch1) + wave1 * 0.48F;
+                float z01 = curl1 * (0.65F + 0.35F * arch0) + wave0 * 0.48F;
+                float z11 = curl1 * (0.65F + 0.35F * arch1) + wave1 * 0.48F;
 
                 int a00 = (int) (ca * side0 * vertFade0);
                 int a10 = (int) (ca * side1 * vertFade0);
                 int a01 = (int) (ca * side0 * vertFade1);
                 int a11 = (int) (ca * side1 * vertFade1);
 
-                float tv0 = vBase + v0 * 1.4F;
-                float tv1 = vBase + v1 * 1.4F;
-
-                vtx(vc, m, x0, y00, z00, u0 * 2.0F, tv0, r(c0), g(c0), b(c0), a00);
-                vtx(vc, m, x1, y10, z10, u1 * 2.0F, tv0, r(c0), g(c0), b(c0), a10);
-                vtx(vc, m, x1, y11, z11, u1 * 2.0F, tv1, r(c1), g(c1), b(c1), a11);
-                vtx(vc, m, x0, y01, z01, u0 * 2.0F, tv1, r(c1), g(c1), b(c1), a01);
+                vtx(vc, m, x0, y00, z00, u0 * 2.5F, tv0, r(c0), g(c0), b(c0), a00);
+                vtx(vc, m, x1, y10, z10, u1 * 2.5F, tv0, r(c0), g(c0), b(c0), a10);
+                vtx(vc, m, x1, y11, z11, u1 * 2.5F, tv1, r(c1), g(c1), b(c1), a11);
+                vtx(vc, m, x0, y01, z01, u0 * 2.5F, tv1, r(c1), g(c1), b(c1), a01);
             }
         }
     }
@@ -702,35 +706,51 @@ public final class ArtGeometryHelper {
         }
         Matrix4f m = pose.pose();
         float hw = width * 0.5F;
-        float vCrest = 0.86F;
-        float curl = Mth.sin(vCrest * Mth.PI * 0.92F) * curlDepth + vCrest * vCrest * curlDepth * 0.38F;
+        float vCrest = 0.88F;
+        float ang = vCrest * Mth.PI * 1.18F;
+        float curl = Mth.sin(ang) * curlDepth + (vCrest - 0.60F) * curlDepth * 0.85F;
+        float hook = (vCrest - 0.72F) * (vCrest - 0.72F) * height * 1.15F;
         float uBase = frac(uScroll);
         for (int i = 0; i < segments; i++) {
-            float u0 = 0.08F + 0.84F * (i / (float) segments);
-            float u1 = 0.08F + 0.84F * ((i + 1) / (float) segments);
+            float u0 = 0.06F + 0.88F * (i / (float) segments);
+            float u1 = 0.06F + 0.88F * ((i + 1) / (float) segments);
             float x0 = -hw + width * u0;
             float x1 = -hw + width * u1;
+            float arch0 = tidalCrestHeightScale(u0, age);
+            float arch1 = tidalCrestHeightScale(u1, age);
             float w0 = tidalWaveOffset(u0, age);
             float w1 = tidalWaveOffset(u1, age);
-            float y0 = vCrest * height * (0.72F + 0.28F * Mth.sin(u0 * Mth.PI)) + w0 * vCrest * 0.45F;
-            float y1 = vCrest * height * (0.72F + 0.28F * Mth.sin(u1 * Mth.PI)) + w1 * vCrest * 0.45F;
-            float z0 = curl + w0 * 0.42F + 0.14F;
-            float z1 = curl + w1 * 0.42F + 0.14F;
+            float jagged0 = 0.85F + 0.45F * Math.abs(Mth.sin(u0 * 19.0F + age * 0.14F));
+            float jagged1 = 0.85F + 0.45F * Math.abs(Mth.sin(u1 * 19.0F + age * 0.14F));
+            float y0 = vCrest * height * arch0 - hook * arch0 + w0 * vCrest * 0.55F;
+            float y1 = vCrest * height * arch1 - hook * arch1 + w1 * vCrest * 0.55F;
+            float z0 = curl * (0.65F + 0.35F * arch0) + w0 * 0.48F + 0.25F;
+            float z1 = curl * (0.65F + 0.35F * arch1) + w1 * 0.48F + 0.25F;
             float env0 = Mth.sin((i / (float) segments) * Mth.PI);
             float env1 = Mth.sin(((i + 1) / (float) segments) * Mth.PI);
             int a0 = (int) (ca * env0);
             int a1 = (int) (ca * env1);
-            float tv0 = uBase + u0 * 2.4F;
-            float tv1 = uBase + u1 * 2.4F;
-            vtx(vc, m, x0, y0 - halfBand, z0 - 0.18F, 0.0F, tv0, r(edgeRgb), g(edgeRgb), b(edgeRgb), 0);
-            vtx(vc, m, x1, y1 - halfBand, z1 - 0.18F, 0.0F, tv1, r(edgeRgb), g(edgeRgb), b(edgeRgb), 0);
-            vtx(vc, m, x1, y1 + halfBand * 0.65F, z1 + 0.25F, 0.5F, tv1, r(crestRgb), g(crestRgb), b(crestRgb), a1);
-            vtx(vc, m, x0, y0 + halfBand * 0.65F, z0 + 0.25F, 0.5F, tv0, r(crestRgb), g(crestRgb), b(crestRgb), a0);
+            float tv0 = uBase + u0 * 2.8F;
+            float tv1 = uBase + u1 * 2.8F;
+            vtx(vc, m, x0, y0 - halfBand * 0.75F, z0 - 0.35F, 0.0F, tv0, r(edgeRgb), g(edgeRgb), b(edgeRgb), 0);
+            vtx(vc, m, x1, y1 - halfBand * 0.75F, z1 - 0.35F, 0.0F, tv1, r(edgeRgb), g(edgeRgb), b(edgeRgb), 0);
+            vtx(vc, m, x1, y1 + halfBand * jagged1, z1 + 0.48F, 0.65F, tv1, r(crestRgb), g(crestRgb), b(crestRgb), a1);
+            vtx(vc, m, x0, y0 + halfBand * jagged0, z0 + 0.48F, 0.65F, tv0, r(crestRgb), g(crestRgb), b(crestRgb), a0);
         }
     }
 
+    // 多峰高低错落锯齿海啸长墙包络（两端平滑落地）
+    private static float tidalCrestHeightScale(float u, float age) {
+        float env = smoothstep(0.0F, 0.14F, u) * smoothstep(1.0F, 0.86F, u);
+        float peaks = 0.52F
+                + 0.34F * Mth.sin(u * Mth.PI)
+                + 0.24F * Mth.sin(u * 3.1F * Mth.PI + age * 0.08F)
+                + 0.14F * Mth.cos(u * 5.3F * Mth.PI - age * 0.05F);
+        return env * Math.max(0.28F, peaks);
+    }
+
     private static float tidalWaveOffset(float u, float age) {
-        return 0.35F * Mth.sin(u * 9.0F + age * 0.22F) + 0.18F * Mth.cos(u * 17.0F - age * 0.31F);
+        return 0.45F * Mth.sin(u * 9.0F + age * 0.22F) + 0.24F * Mth.cos(u * 17.0F - age * 0.31F);
     }
 
     // 9. 12 品真 3D 弧面玉莲（每片莲瓣 3x4 曲面内凹外卷，双层错位绽放）

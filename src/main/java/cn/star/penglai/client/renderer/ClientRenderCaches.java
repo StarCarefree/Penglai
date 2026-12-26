@@ -8,8 +8,14 @@ import cn.star.penglai.client.renderer.entity.RefiningCoreOrbRenderer;
 import cn.star.penglai.client.renderer.entity.SafeEntityGeoModel;
 import cn.star.penglai.client.renderer.equipment.PenglaiEquipmentClientModels;
 import cn.star.penglai.client.renderer.tribulation.TribulationLightningRenderer;
+import cn.star.penglai.client.renderer.vfx.CelestialPhenomenonManager;
+import cn.star.penglai.client.renderer.vfx.FloatingBlockDebrisManager;
+import cn.star.penglai.client.renderer.vfx.PenglaiCameraImpulse;
 import cn.star.penglai.client.renderer.vfx.PenglaiVfxRenderTypes;
 import cn.star.penglai.client.renderer.vfx.PenglaiVfxTextures;
+import cn.star.penglai.client.renderer.vfx.TerrainConformMesh;
+import cn.star.penglai.client.renderer.vfx.TerrainOverlayDecalManager;
+import cn.star.penglai.client.renderer.vfx.VoxelAvatarRenderer;
 import cn.star.penglai.client.ui.PenglaiHudOverlay;
 import cn.star.penglai.client.ui.PenglaiUiRenderer;
 import cn.star.penglai.client.renderer.block.CultivatedHerbBlockEntityRenderer;
@@ -87,6 +93,12 @@ public final class ClientRenderCaches {
         ArtProceduralTextures.releaseAll();
         PenglaiVfxRenderTypes.clearCache();
         PenglaiVfxTextures.releaseAll();
+        VoxelAvatarRenderer.clearCache();
+        TerrainConformMesh.clearCache();
+        CelestialPhenomenonManager.clearAll();
+        FloatingBlockDebrisManager.clearAll();
+        TerrainOverlayDecalManager.clearAll();
+        PenglaiCameraImpulse.clearAll();
         CultivatedHerbBlockEntityRenderer.clearCache();
         PenglaiUiRenderer.clearCache();
         PenglaiHudOverlay.clearResourceCache();
@@ -100,5 +112,11 @@ public final class ClientRenderCaches {
         ArtProceduralTextures.releaseAll();
         PenglaiVfxRenderTypes.clearCache();
         PenglaiVfxTextures.releaseAll();
+        VoxelAvatarRenderer.clearCache();
+        TerrainConformMesh.clearCache();
+        CelestialPhenomenonManager.clearAll();
+        FloatingBlockDebrisManager.clearAll();
+        TerrainOverlayDecalManager.clearAll();
+        PenglaiCameraImpulse.clearAll();
     }
 }

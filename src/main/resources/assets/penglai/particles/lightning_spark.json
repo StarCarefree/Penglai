@@ -1,5 +1,7 @@
 {
   "textures": [
-    "penglai:lightning_spark"
+    "penglai:lightning_spark",
+    "penglai:lightning_spark_1",
+    "penglai:lightning_spark_2"
   ]
 }

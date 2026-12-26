@@ -14,13 +14,14 @@ import java.nio.file.Path;
 import java.util.List;
 
 public final class DynamicQaSheetComposer {
-    private static final Color BG_INK = new Color(18, 22, 30);
-    private static final Color HEADER_BG = new Color(25, 31, 42);
-    private static final Color BORDER_JADE = new Color(98, 168, 160, 170);
+    private static final Color BG_INK = new Color(16, 20, 28);
+    private static final Color HEADER_BG = new Color(23, 29, 40);
+    private static final Color BORDER_JADE = new Color(98, 168, 160, 185);
+    private static final Color BORDER_BASELINE = new Color(180, 208, 224, 190);
     private static final Color TEXT_GOLD = new Color(242, 214, 146);
-    private static final Color TEXT_LIGHT = new Color(228, 236, 242);
+    private static final Color TEXT_LIGHT = new Color(232, 240, 246);
     private static final Color TEXT_MUTED = new Color(162, 178, 194);
-    private static final Color TAG_BG = new Color(12, 16, 22, 200);
+    private static final Color TAG_BG = new Color(10, 14, 20, 210);
 
     public record HeldItemEntry(
             String itemId,
@@ -91,16 +92,20 @@ public final class DynamicQaSheetComposer {
             DynamicQaScenario.LightingMode lighting,
             DynamicQaScenario.VfxCase vfxCase,
             BufferedImage[] frames,
+            float f0AvgFps,
             float minFps,
             float avgFps,
             float avgFrameMs,
-            String particleSummary
+            String particleSummary,
+            int debrisCount,
+            String skyState
     ) {
-        int cellW = 628;
+        int cols = 5;
+        int cellW = 630;
         int cellH = 354;
         int pad = 8;
-        int headerH = 56;
-        int totalW = pad * 5 + cellW * 4;
+        int headerH = 60;
+        int totalW = pad * (cols + 1) + cellW * cols;
         int totalH = headerH + cellH + pad * 2;
 
         BufferedImage canvas = new BufferedImage(totalW, totalH, BufferedImage.TYPE_INT_ARGB);
@@ -115,22 +120,32 @@ public final class DynamicQaSheetComposer {
             g.setColor(BORDER_JADE);
             g.drawLine(0, headerH - 1, totalW, headerH - 1);
 
-            String title = String.format("[%s] %s (%s)  |  %s  |  %s",
-                    lighting.labelZh, vfxCase.displayName(), vfxCase.id(), vfxCase.tierLabel(), vfxCase.archetypeLabel());
-            g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 18));
+            String title = String.format("[%s] %s (%s)  |  %s  |  %s  |  Sky: %s",
+                    lighting.labelZh, vfxCase.displayName(), vfxCase.id(),
+                    vfxCase.tierLabel(), vfxCase.archetypeLabel(), skyState);
+            g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 19));
             g.setColor(TEXT_GOLD);
-            g.drawString(title, pad + 6, 26);
+            g.drawString(title, pad + 6, 27);
 
-            String metrics = String.format("FPS min=%.1f avg=%.1f (%.2f ms/frame)  |  Particles: %s  |  dur=%dt r=%.1f l=%.1f",
-                    minFps, avgFps, avgFrameMs, particleSummary,
-                    vfxCase.durationTicks(), vfxCase.radius(), vfxCase.length());
+            float dropPct = f0AvgFps > 1.0F ? ((f0AvgFps - avgFps) / f0AvgFps) * 100.0F : 0.0F;
+            String metrics = String.format(
+                    "F0 Baseline=%.1f FPS  |  Cast min=%.1f avg=%.1f (%.2f ms, delta=%.1f%%)  |  Particles: %s  |  Debris: %d  |  dur=%dt r=%.1f l=%.1f FOV=%d",
+                    f0AvgFps, minFps, avgFps, avgFrameMs, dropPct,
+                    particleSummary, debrisCount,
+                    vfxCase.durationTicks(), vfxCase.radius(), vfxCase.length(), vfxCase.camera().fov);
             g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
             g.setColor(TEXT_MUTED);
-            g.drawString(metrics, pad + 6, 46);
+            g.drawString(metrics, pad + 6, 49);
 
-            String[] frameTags = {"F1 · 15% 起势", "F2 · 45% 鼎盛", "F3 · 72% 流转", "F4 · 90% 羽化"};
+            String[] frameTags = {
+                    "F0 Baseline · 0% 晴空原景",
+                    "F1 Cast · 18% 起势天变",
+                    "F2 Peak · 48% 鼎盛改天",
+                    "F3 Sustain · 75% 浮石联动",
+                    "F4 Fadeout · 92% 天清复明"
+            };
             g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
-            for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < cols; i++) {
                 int x = pad + i * (cellW + pad);
                 int y = headerH + pad;
                 g.setColor(new Color(10, 12, 16));
@@ -140,17 +155,17 @@ public final class DynamicQaSheetComposer {
                 if (frame != null) {
                     drawFitted(g, frame, x, y, cellW, cellH);
                 } else {
-                    g.setColor(new Color(180, 90, 90));
-                    drawCenteredText(g, "MISSING FRAME " + (i + 1), x, y, cellW, cellH);
+                    g.setColor(new Color(190, 96, 96));
+                    drawCenteredText(g, "MISSING FRAME F" + i, x, y, cellW, cellH);
                 }
 
                 g.setColor(TAG_BG);
-                g.fillRoundRect(x + 8, y + 8, 126, 24, 6, 6);
-                g.setColor(TEXT_LIGHT);
+                g.fillRoundRect(x + 8, y + 8, 212, 24, 6, 6);
+                g.setColor(i == 0 ? BORDER_BASELINE : TEXT_LIGHT);
                 g.drawString(frameTags[i], x + 16, y + 25);
 
-                g.setColor(BORDER_JADE);
-                g.setStroke(new BasicStroke(1.0F));
+                g.setColor(i == 0 ? BORDER_BASELINE : BORDER_JADE);
+                g.setStroke(new BasicStroke(i == 0 ? 1.5F : 1.0F));
                 g.drawRect(x, y, cellW - 1, cellH - 1);
             }
         } finally {

@@ -115,7 +115,7 @@ public class TribulationLightningEntity extends Entity implements GeoEntity {
 
     @Override
     public boolean shouldRenderAtSqrDistance(double distance) {
-        return distance < 128.0 * 128.0;
+        return distance < 256.0 * 256.0;
     }
 
     @Override
@@ -132,6 +132,15 @@ public class TribulationLightningEntity extends Entity implements GeoEntity {
             }
             return state.setAndContinue(dissipating ? ANIM_DISSIPATE : ANIM_APPEAR_LOOP);
         }));
+    }
+
+    @Override
+    public net.minecraft.world.phys.AABB getBoundingBoxForCulling() {
+        double r = Math.max(24.0, getEffectRadius() + 16.0);
+        return new net.minecraft.world.phys.AABB(
+                getX() - r, getY() - 4.0, getZ() - r,
+                getX() + r, getY() + 128.0, getZ() + r
+        );
     }
 
     @Override

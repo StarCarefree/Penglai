@@ -20,7 +20,7 @@ import org.joml.Vector3f;
 
 public class PenglaiVfxParticle extends TextureSheetParticle {
     private static final float ADDITIVE_SAFE_ALPHA = 0.95F;
-    private static final double CULL_DIST_SQR = 64.0 * 64.0;
+    private static final double CULL_DIST_SQR = 128.0 * 128.0;
     private static final float INV_SAFE_ALPHA = 1.0F / ADDITIVE_SAFE_ALPHA;
 
     private static final ThreadLocal<Quaternionf> SCRATCH_QUAT = ThreadLocal.withInitial(Quaternionf::new);

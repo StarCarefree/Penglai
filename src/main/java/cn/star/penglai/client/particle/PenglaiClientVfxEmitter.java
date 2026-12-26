@@ -131,6 +131,7 @@ public final class PenglaiClientVfxEmitter {
             return;
         }
         RandomSource rand = level.random;
+        TerrainFeedbackEmitter.emitAmbientVanillaAccent(level, key, origin, dst, r, ageTicks);
 
         switch (key) {
             case "SPIRIT_ARC_SLASH" -> {
@@ -365,66 +366,68 @@ public final class PenglaiClientVfxEmitter {
                 }
             }
             case "COLOSSAL_JADE_PILLAR" -> {
+                double maxH = Math.min(Math.max(len, 10.0), 28.0);
+                double spreadR = Math.min(r, 26.0);
                 for (int i = 0; i < budget; i++) {
                     double a = rand.nextDouble() * Mth.TWO_PI;
-                    double rad = r * (0.35 + 0.65 * rand.nextDouble());
+                    double rad = spreadR * (0.35 + 0.65 * rand.nextDouble());
                     if (i % 4 == 0) {
                         spawn(level, PenglaiParticles.RUNE_WISP.get(), mixRgb(pRgb, WARM_WHITE, 0.35F),
-                                0.24F, 28, PenglaiVfxParticleOptions.MODE_DEFAULT, 0.82F,
-                                origin.x + Math.cos(a) * rad, origin.y + 0.3 + rand.nextDouble() * 2.5, origin.z + Math.sin(a) * rad,
-                                0.0, 0.03, 0.0);
+                                0.26F, 28, PenglaiVfxParticleOptions.MODE_DEFAULT, 0.84F,
+                                origin.x + Math.cos(a) * rad, origin.y + 0.4 + rand.nextDouble() * Math.min(maxH * 0.4, 8.0), origin.z + Math.sin(a) * rad,
+                                0.0, 0.035, 0.0);
                     } else if (i % 4 == 1) {
                         spawn(level, PenglaiParticles.STAR_GLINT.get(), WARM_WHITE,
-                                0.16F, 18, PenglaiVfxParticleOptions.MODE_DEFAULT, 0.78F,
-                                origin.x + jitter(rand, r * 0.45), origin.y + 1.0 + rand.nextDouble() * Math.min(len, 9.0),
-                                origin.z + jitter(rand, r * 0.45),
-                                0.0, 0.02, 0.0);
+                                0.18F, 18, PenglaiVfxParticleOptions.MODE_DEFAULT, 0.80F,
+                                origin.x + jitter(rand, spreadR * 0.4), origin.y + 1.5 + rand.nextDouble() * maxH,
+                                origin.z + jitter(rand, spreadR * 0.4),
+                                0.0, 0.025, 0.0);
                     } else {
                         spawn(level, PenglaiParticles.SPIRIT_MOTE.get(), pRgb,
-                                0.18F, 26, PenglaiVfxParticleOptions.MODE_RISE_SPIRAL, 0.75F,
+                                0.20F, 26, PenglaiVfxParticleOptions.MODE_RISE_SPIRAL, 0.78F,
                                 origin.x + Math.cos(a) * rad, origin.y + 0.2, origin.z + Math.sin(a) * rad,
-                                Math.cos(a) * 0.035, 0.035 + rand.nextDouble() * 0.035, Math.sin(a) * 0.035);
+                                Math.cos(a) * 0.04, 0.04 + rand.nextDouble() * 0.04, Math.sin(a) * 0.04);
                     }
                 }
             }
             case "TRIBULATION_STORM_DOME" -> {
-                double cloudY = origin.y + Math.max(9.0, Math.min(len, 14.0));
+                double cloudY = origin.y + Math.max(14.0, Math.min(len * 0.45, 42.0));
                 for (int i = 0; i < budget; i++) {
                     double a = rand.nextDouble() * Mth.TWO_PI;
-                    double rad = r * Math.sqrt(rand.nextDouble());
+                    double rad = Math.min(r, 34.0F) * Math.sqrt(rand.nextDouble());
                     if (i % 3 == 0) {
                         spawn(level, PenglaiParticles.WATER_SPRAY.get(), mixRgb(pRgb, JADE_WHITE, 0.55F),
-                                0.13F, 30, PenglaiVfxParticleOptions.MODE_FALL, 0.50F,
-                                origin.x + Math.cos(a) * rad, cloudY - rand.nextDouble() * 3.0, origin.z + Math.sin(a) * rad,
-                                jitter(rand, 0.015), -0.18 - rand.nextDouble() * 0.10, jitter(rand, 0.015));
+                                0.16F, 34, PenglaiVfxParticleOptions.MODE_FALL, 0.52F,
+                                origin.x + Math.cos(a) * rad, cloudY - rand.nextDouble() * 6.0, origin.z + Math.sin(a) * rad,
+                                jitter(rand, 0.025), -0.22 - rand.nextDouble() * 0.12, jitter(rand, 0.025));
                     } else if (i % 3 == 1) {
                         spawn(level, PenglaiParticles.LIGHTNING_SPARK.get(), i % 2 == 0 ? JADE_WHITE : pRgb,
-                                0.20F, 8 + rand.nextInt(4), PenglaiVfxParticleOptions.MODE_DEFAULT, 0.88F,
-                                origin.x + Math.cos(a) * rad * 0.75, cloudY - 1.0 + jitter(rand, 1.5), origin.z + Math.sin(a) * rad * 0.75,
-                                jitter(rand, 0.10), jitter(rand, 0.05), jitter(rand, 0.10));
+                                0.24F, 8 + rand.nextInt(5), PenglaiVfxParticleOptions.MODE_DEFAULT, 0.90F,
+                                origin.x + Math.cos(a) * rad * 0.75, cloudY - 2.0 + jitter(rand, 3.0), origin.z + Math.sin(a) * rad * 0.75,
+                                jitter(rand, 0.14), jitter(rand, 0.08), jitter(rand, 0.14));
                     } else {
                         spawn(level, PenglaiParticles.INK_MIST.get(), LAVENDER_MIST,
-                                0.78F, 30, PenglaiVfxParticleOptions.MODE_DEFAULT, 0.20F,
-                                origin.x + Math.cos(a) * rad * 0.9, cloudY + jitter(rand, 0.8), origin.z + Math.sin(a) * rad * 0.9,
-                                jitter(rand, 0.03), 0.0, jitter(rand, 0.03));
+                                0.95F, 30, PenglaiVfxParticleOptions.MODE_DEFAULT, 0.20F,
+                                origin.x + Math.cos(a) * rad * 0.9, cloudY + jitter(rand, 1.5), origin.z + Math.sin(a) * rad * 0.9,
+                                jitter(rand, 0.04), 0.0, jitter(rand, 0.04));
                     }
                 }
             }
             case "STAR_RIVER_SANCTUARY" -> {
-                double domeY = origin.y + Math.max(7.0, Math.min(len, 11.5));
+                double domeY = origin.y + Math.max(12.0, Math.min(len * 0.42, 38.0));
                 for (int i = 0; i < budget; i++) {
                     double a = rand.nextDouble() * Mth.TWO_PI;
-                    double rad = r * Math.sqrt(rand.nextDouble());
+                    double rad = Math.min(r, 34.0F) * Math.sqrt(rand.nextDouble());
                     if (i % 2 == 0) {
                         spawn(level, PenglaiParticles.STAR_GLINT.get(), i % 4 == 0 ? JADE_WHITE : pRgb,
-                                0.18F + rand.nextFloat() * 0.08F, 24 + rand.nextInt(12), PenglaiVfxParticleOptions.MODE_FALL, 0.85F,
-                                origin.x + Math.cos(a) * rad, domeY - rand.nextDouble() * 3.5, origin.z + Math.sin(a) * rad,
-                                jitter(rand, 0.012), -0.035 - rand.nextDouble() * 0.03, jitter(rand, 0.012));
+                                0.22F + rand.nextFloat() * 0.10F, 26 + rand.nextInt(12), PenglaiVfxParticleOptions.MODE_FALL, 0.88F,
+                                origin.x + Math.cos(a) * rad, domeY - rand.nextDouble() * 8.0, origin.z + Math.sin(a) * rad,
+                                jitter(rand, 0.02), -0.045 - rand.nextDouble() * 0.04, jitter(rand, 0.02));
                     } else {
                         spawn(level, PenglaiParticles.SPIRIT_MOTE.get(), mixRgb(pRgb, JADE_WHITE, 0.25F),
-                                0.14F, 24, PenglaiVfxParticleOptions.MODE_DEFAULT, 0.65F,
-                                origin.x + Math.cos(a) * rad, origin.y + 0.8 + rand.nextDouble() * 6.5, origin.z + Math.sin(a) * rad,
-                                jitter(rand, 0.012), -0.02, jitter(rand, 0.012));
+                                0.17F, 26, PenglaiVfxParticleOptions.MODE_DEFAULT, 0.70F,
+                                origin.x + Math.cos(a) * rad, origin.y + 1.0 + rand.nextDouble() * Math.min(len * 0.35, 22.0), origin.z + Math.sin(a) * rad,
+                                jitter(rand, 0.02), -0.025, jitter(rand, 0.02));
                     }
                 }
             }
@@ -445,18 +448,24 @@ public final class PenglaiClientVfxEmitter {
                 }
             }
             case "CANGHAI_TIDAL_CURTAIN" -> {
+                double halfW = Math.min(Math.max(r * 1.9, 24.0), 50.0);
+                double maxH = Math.min(Math.max(len * 0.72, 6.0), 28.0);
                 for (int i = 0; i < budget; i++) {
-                    double offset = (rand.nextDouble() - 0.5) * r * 1.8;
+                    double offset = (rand.nextDouble() - 0.5) * halfW;
+                    boolean crest = (i % 2 == 0);
+                    double py = crest
+                            ? origin.y + maxH * (0.70 + 0.30 * rand.nextDouble())
+                            : origin.y + 0.35 + rand.nextDouble() * Math.max(2.5, maxH * 0.25);
                     if (i % 3 == 0) {
-                        spawn(level, PenglaiParticles.INK_MIST.get(), mixRgb(pRgb, JADE_WHITE, 0.50F),
-                                0.62F, 24, PenglaiVfxParticleOptions.MODE_DEFAULT, 0.22F,
-                                origin.x + offset, origin.y + 0.3 + rand.nextDouble() * 1.2, origin.z + jitter(rand, 1.0),
-                                jitter(rand, 0.04), 0.02, jitter(rand, 0.04));
+                        spawn(level, PenglaiParticles.INK_MIST.get(), mixRgb(pRgb, JADE_WHITE, 0.52F),
+                                0.78F + Math.min(r * 0.03F, 0.6F), 24, PenglaiVfxParticleOptions.MODE_DEFAULT, 0.24F,
+                                origin.x + offset, py, origin.z + jitter(rand, 2.2),
+                                jitter(rand, 0.07), 0.04, jitter(rand, 0.07));
                     } else {
-                        spawn(level, PenglaiParticles.WATER_SPRAY.get(), i % 2 == 0 ? JADE_WHITE : pRgb,
-                                0.15F + rand.nextFloat() * 0.08F, 16 + rand.nextInt(8), PenglaiVfxParticleOptions.MODE_DEFAULT, 0.78F,
-                                origin.x + offset, origin.y + 0.4 + rand.nextDouble() * Math.min(len * 0.6, 3.6), origin.z + jitter(rand, 0.9),
-                                jitter(rand, 0.08), 0.08 + rand.nextDouble() * 0.12, jitter(rand, 0.08));
+                        spawn(level, PenglaiParticles.WATER_SPRAY.get(), crest ? JADE_WHITE : pRgb,
+                                0.20F + rand.nextFloat() * 0.12F, 18 + rand.nextInt(8), PenglaiVfxParticleOptions.MODE_DEFAULT, 0.86F,
+                                origin.x + offset, py, origin.z + jitter(rand, 2.0),
+                                jitter(rand, 0.14), 0.10 + rand.nextDouble() * 0.16, jitter(rand, 0.14));
                     }
                 }
             }
@@ -514,21 +523,37 @@ public final class PenglaiClientVfxEmitter {
                 }
             }
             case "CAUSAL_RIFT_SEVER" -> {
-                boolean cutBurst = (progress >= 0.44F && progress <= 0.56F) || (ageTicks % 10 == 0);
+                boolean cutBurst = (progress >= 0.42F && progress <= 0.58F) || (ageTicks % 6 == 0);
+                Vec3 mid = origin.lerp(dst, 0.5);
                 if (cutBurst) {
-                    Vec3 mid = origin.lerp(dst, 0.5);
-                    emitRadialBurst(level, rand, PenglaiParticles.SWORD_SPARK.get(), JADE_WHITE, pRgb,
-                            mid.x, mid.y + 0.8, mid.z, 0.35F, Math.max(1, budget),
-                            0.12, 0.22, 0.16F, 8, 0.88F, PenglaiVfxParticleOptions.MODE_DEFAULT);
-                } else {
-                    for (int i = 0; i < budget; i++) {
+                    emitRadialBurst(level, rand, PenglaiParticles.SWORD_SPARK.get(), JADE_WHITE, SOUL_VIOLET,
+                            mid.x, mid.y + 1.2, mid.z, Math.min(r * 0.25F, 4.0F), Math.max(1, budget - 2),
+                            0.14, 0.26, 0.20F, 14, 0.90F, PenglaiVfxParticleOptions.MODE_DEFAULT);
+                }
+                for (int i = 0; i < budget; i++) {
+                    int band = i % 3;
+                    if (band == 0) {
+                        // 高空裂口星辉
+                        spawn(level, PenglaiParticles.STAR_GLINT.get(), i % 2 == 0 ? SOUL_SILVER : JADE_WHITE,
+                                0.22F, 18 + rand.nextInt(8), PenglaiVfxParticleOptions.MODE_DEFAULT, 0.88F,
+                                mid.x + jitter(rand, Math.min(r * 0.65, 16.0)),
+                                origin.y + 10.0 + rand.nextDouble() * 14.0,
+                                mid.z + jitter(rand, Math.min(r * 0.35, 8.0)),
+                                jitter(rand, 0.04), -0.04 - rand.nextDouble() * 0.04, jitter(rand, 0.04));
+                    } else if (band == 1) {
                         Vec3 anchor = (i % 2 == 0) ? origin : dst;
-                        double a = rand.nextDouble() * Mth.TWO_PI;
-                        double rad = 0.5 + rand.nextDouble() * 0.9;
-                        spawn(level, PenglaiParticles.INK_MIST.get(), mixRgb(sRgb, LAVENDER_MIST, 0.55F),
-                                0.34F, 18, PenglaiVfxParticleOptions.MODE_CONVERGE, 0.18F,
-                                anchor.x + Math.cos(a) * rad, anchor.y + 0.6 + jitter(rand, 0.8), anchor.z + Math.sin(a) * rad,
-                                -Math.cos(a) * 0.03, jitter(rand, 0.015), -Math.sin(a) * 0.03);
+                        spawn(level, PenglaiParticles.SWORD_SPARK.get(), SOUL_VIOLET,
+                                0.19F, 12 + rand.nextInt(6), PenglaiVfxParticleOptions.MODE_DEFAULT, 0.88F,
+                                anchor.x + jitter(rand, 1.4), anchor.y + 0.8 + rand.nextDouble() * 3.2, anchor.z + jitter(rand, 1.4),
+                                jitter(rand, 0.10), jitter(rand, 0.06), jitter(rand, 0.10));
+                    } else {
+                        double f = rand.nextDouble();
+                        spawn(level, PenglaiParticles.RUNE_WISP.get(), SOUL_SILVER,
+                                0.22F, 22, PenglaiVfxParticleOptions.MODE_CONVERGE, 0.82F,
+                                origin.x + (dst.x - origin.x) * f + jitter(rand, 0.8),
+                                origin.y + 0.9 + (dst.y - origin.y) * f + jitter(rand, 1.2),
+                                origin.z + (dst.z - origin.z) * f + jitter(rand, 0.8),
+                                jitter(rand, 0.02), 0.025, jitter(rand, 0.02));
                     }
                 }
             }
@@ -597,23 +622,23 @@ public final class PenglaiClientVfxEmitter {
 
     private static int resolveDesiredCount(String key, int tier, float progress, int ageTicks) {
         return switch (key) {
-            case "STAR_RIVER_SANCTUARY" -> 5;
-            case "FALLING_STAR_SWORD" -> ((ageTicks == 1) || (progress >= 0.42F && progress <= 0.49F)) ? 5 : 2;
-            case "PHOENIX_FLAME_WINGS" -> 5;
-            case "STASIS_CHRONO_SPHERE" -> 6;
-            case "ARMILLARY_TIME_REVERSAL" -> 6;
-            case "CAUSAL_RIFT_SEVER" -> ((progress >= 0.44F && progress <= 0.56F) || (ageTicks % 10 == 0)) ? 4 : 2;
-            case "XUSHEN_CHAIN" -> 6;
-            case "LIGHTNING_FRACTAL_BOLT" -> (progress < 0.25F && ageTicks <= 2) ? 9 : 4;
-            case "SHENHUO_PLUME" -> 3;
-            case "TRIBULATION_STORM_DOME" -> 8;
-            case "TWELVE_PETAL_JADE_LOTUS" -> 8;
-            case "CANGHAI_TIDAL_CURTAIN" -> 9;
+            case "STAR_RIVER_SANCTUARY" -> 8;
+            case "FALLING_STAR_SWORD" -> ((ageTicks == 1) || (progress >= 0.42F && progress <= 0.49F)) ? 6 : 2;
+            case "PHOENIX_FLAME_WINGS" -> 7;
+            case "STASIS_CHRONO_SPHERE" -> 7;
+            case "ARMILLARY_TIME_REVERSAL" -> 7;
+            case "CAUSAL_RIFT_SEVER" -> ((progress >= 0.42F && progress <= 0.58F) || (ageTicks % 6 == 0)) ? 8 : 6;
+            case "XUSHEN_CHAIN" -> 7;
+            case "LIGHTNING_FRACTAL_BOLT" -> (progress < 0.25F && ageTicks <= 2) ? 12 : 6;
+            case "SHENHUO_PLUME" -> 4;
+            case "TRIBULATION_STORM_DOME" -> 11;
+            case "TWELVE_PETAL_JADE_LOTUS" -> 10;
+            case "CANGHAI_TIDAL_CURTAIN" -> 13;
             default -> switch (tier) {
-                case 0 -> 2;
-                case 1 -> 4;
-                case 2 -> 6;
-                default -> 8;
+                case 0 -> 3;
+                case 1 -> 5;
+                case 2 -> 8;
+                default -> 10;
             };
         };
     }
@@ -849,19 +874,27 @@ public final class PenglaiClientVfxEmitter {
         }
 
         boolean initialBurst = ageTicks <= 2;
-        int desired = initialBurst ? (enhanced ? 24 : 18) : (progress > 0.70F ? 2 : 5);
+        int desired = initialBurst ? (enhanced ? 32 : 24) : (progress > 0.70F ? 3 : (enhanced ? 9 : 7));
         int budget = PenglaiParticleBudget.allocateCount(x, y, z, desired, ageTicks);
         if (budget <= 0) {
             return;
         }
-        int sparks = Math.max(1, (budget * 3) / 4);
+        int sparks = Math.max(1, (budget * 2) / 3);
+        int runes = Math.max(1, budget / 5);
+        int mist = Math.max(0, budget - sparks - runes);
         emitRadialBurst(level, rand, PenglaiParticles.LIGHTNING_SPARK.get(),
                 enhanced ? mixRgb(primaryRgb, WARM_WHITE, 0.3F) : primaryRgb, JADE_WHITE,
-                x, y + 0.25, z, radius * 0.45F, sparks, 0.14, enhanced ? 0.32 : 0.26,
-                enhanced ? 0.26F : 0.21F, 10, 0.95F, PenglaiVfxParticleOptions.MODE_DEFAULT);
-        emitRadialBurst(level, rand, PenglaiParticles.INK_MIST.get(), LAVENDER_MIST, mixRgb(secondaryRgb, JADE_WHITE, 0.35F),
-                x, y + 0.18, z, radius * 0.7F, Math.max(1, budget - sparks),
-                0.04, 0.09, enhanced ? 0.70F : 0.56F, 26, 0.20F, PenglaiVfxParticleOptions.MODE_DEFAULT);
+                x, y + 0.35, z, radius * 0.55F, sparks, 0.14, enhanced ? 0.34 : 0.28,
+                enhanced ? 0.28F : 0.22F, 14, 0.95F, PenglaiVfxParticleOptions.MODE_DEFAULT);
+        emitRadialBurst(level, rand, PenglaiParticles.RUNE_WISP.get(),
+                enhanced ? ANTIQUE_GOLD_LIGHT : primaryRgb, JADE_WHITE,
+                x, y + 0.8, z, radius * 0.65F, runes, 0.03, 0.10,
+                0.22F, 22, 0.86F, PenglaiVfxParticleOptions.MODE_RISE_SPIRAL);
+        if (mist > 0) {
+            emitRadialBurst(level, rand, PenglaiParticles.INK_MIST.get(), LAVENDER_MIST, mixRgb(secondaryRgb, JADE_WHITE, 0.35F),
+                    x, y + 0.18, z, radius * 0.75F, mist,
+                    0.04, 0.09, enhanced ? 0.72F : 0.58F, 26, 0.22F, PenglaiVfxParticleOptions.MODE_DEFAULT);
+        }
     }
 
     private static void emitArcSparks(ClientLevel level, RandomSource rand,
@@ -908,7 +941,8 @@ public final class PenglaiClientVfxEmitter {
                               double x, double y, double z,
                               double xd, double yd, double zd) {
         PenglaiVfxParticleOptions options = PenglaiVfxParticleOptions.of(type, rgb, scale, lifetime, mode, alpha);
-        level.addParticle(options, x, y, z, xd, yd, zd);
+        // 绕过原版 LevelRenderer 32 格距离静默丢弃，统一交由 PenglaiParticleBudget(128m LOD / 380 软帽) 管控
+        level.addAlwaysVisibleParticle(options, true, x, y, z, xd, yd, zd);
     }
 
     private static double jitter(RandomSource rand, double amp) {
