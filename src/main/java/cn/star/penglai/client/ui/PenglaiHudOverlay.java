@@ -1,11 +1,8 @@
 package cn.star.penglai.client.ui;
 
 import cn.star.penglai.Penglai;
-import cn.star.penglai.art.ArtTargetResolver;
-import cn.star.penglai.client.ArtTargetHudState;
 import cn.star.penglai.client.PenglaiClientState;
 import cn.star.penglai.client.PenglaiKeybinds;
-import cn.star.penglai.config.PenglaiConfig;
 import cn.star.penglai.cultivation.BreakthroughStatus;
 import cn.star.penglai.cultivation.CultivationData;
 import cn.star.penglai.cultivation.CultivationStage;
@@ -130,103 +127,6 @@ public final class PenglaiHudOverlay {
                 renderBanner(g, mc.font, notice, RESOLVED_POS[0], RESOLVED_POS[1] + 3 + floatY, alpha);
             }
         }
-
-        // 4. 极简灵识锁敌准星提示（不遮中心 7x7 原版准星，严格零堆分配）
-        if (mc.screen == null && PenglaiConfig.enableTargetReticleHud && ArtTargetHudState.isVisible()) {
-            renderTargetReticle(g, mc.font, screenW, screenH);
-        }
-    }
-
-    private static void renderTargetReticle(GuiGraphics g, Font font, int screenW, int screenH) {
-        int cx = screenW / 2;
-        int cy = screenH / 2;
-        float ease = PenglaiUiPalette.easeOutCubic(ArtTargetHudState.lockLerp());
-        boolean direct = ArtTargetHudState.directRayHit();
-        boolean calmHint = ArtTargetHudState.isCalmShenliuHint();
-
-        if (!calmHint) {
-            int r = direct ? Math.round(14.0F - 5.0F * ease) : Math.round(15.0F - 4.0F * ease);
-            int arm = 4;
-            int baseRgb;
-            if (ArtTargetHudState.isXushenSubjugatable()) {
-                baseRgb = 0x00D98CEB;
-            } else if (ArtTargetHudState.category() == ArtTargetResolver.TargetCategory.MECHANIC_CORE) {
-                baseRgb = PenglaiUiPalette.BRASS_LIGHT & 0x00FFFFFF;
-            } else {
-                baseRgb = 0x005EC9B4;
-            }
-            float baseAlpha = (direct ? 0.92F : 0.72F) * ease;
-            int col = PenglaiUiPalette.withAlpha(baseRgb, baseAlpha);
-            int shadow = PenglaiUiPalette.scaleAlpha(0x55241F1B, ease);
-
-            // 4 角极细 L 形角标外带 1px 暗墨轻影，雪地与亮天皆清晰
-            g.fill(cx - r - 1, cy - r - 1, cx - r + arm, cy - r, shadow);
-            g.fill(cx - r - 1, cy - r - 1, cx - r, cy - r + arm, shadow);
-            g.fill(cx + r - arm + 1, cy - r - 1, cx + r + 2, cy - r, shadow);
-            g.fill(cx + r + 1, cy - r - 1, cx + r + 2, cy - r + arm, shadow);
-            g.fill(cx - r - 1, cy + r + 1, cx - r + arm, cy + r + 2, shadow);
-            g.fill(cx - r - 1, cy + r - arm + 1, cx - r, cy + r + 2, shadow);
-            g.fill(cx + r - arm + 1, cy + r + 1, cx + r + 2, cy + r + 2, shadow);
-            g.fill(cx + r + 1, cy + r - arm + 1, cx + r + 2, cy + r + 2, shadow);
-
-            g.fill(cx - r, cy - r, cx - r + arm, cy - r + 1, col);
-            g.fill(cx - r, cy - r, cx - r + 1, cy - r + arm, col);
-            g.fill(cx + r - arm + 1, cy - r, cx + r + 1, cy - r + 1, col);
-            g.fill(cx + r, cy - r, cx + r + 1, cy - r + arm, col);
-            g.fill(cx - r, cy + r, cx - r + arm, cy + r + 1, col);
-            g.fill(cx - r, cy + r - arm + 1, cx - r + 1, cy + r + 1, col);
-            g.fill(cx + r - arm + 1, cy + r, cx + r + 1, cy + r + 1, col);
-            g.fill(cx + r, cy + r - arm + 1, cx + r + 1, cy + r + 1, col);
-        }
-
-        if (!PenglaiConfig.showTargetReticleDetails || ease < 0.25F) {
-            return;
-        }
-
-        // 极细血条位于 cy+16，严格避开 cy+7..12 原版攻击指示器
-        if (!calmHint) {
-            int barW = 38;
-            int bx = cx - barW / 2;
-            int by = cy + 16;
-            g.fill(bx - 1, by - 1, bx + barW + 1, by + 3, PenglaiUiPalette.scaleAlpha(0x80241F1B, ease));
-            int fillW = Math.round(barW * ArtTargetHudState.hpRatio());
-            if (fillW > 0) {
-                int barColor;
-                if (ArtTargetHudState.isXushenSubjugatable()) {
-                    barColor = 0xDDD98CEB;
-                } else if (ArtTargetHudState.hpRatio() <= 0.35F) {
-                    barColor = 0xDDC24B3C;
-                } else {
-                    barColor = 0xDD5EC9B4;
-                }
-                g.fill(bx, by, bx + fillW, by + 2, PenglaiUiPalette.scaleAlpha(barColor, ease));
-            }
-        }
-
-        String name = ArtTargetHudState.cachedName();
-        String hpText = calmHint ? "" : ArtTargetHudState.cachedHpText();
-        if (name.isEmpty() && hpText.isEmpty()) {
-            return;
-        }
-        float scale = 0.75F;
-        int nameW = font.width(name);
-        int gap = (!name.isEmpty() && !hpText.isEmpty()) ? 3 : 0;
-        int hpW = hpText.isEmpty() ? 0 : font.width(hpText);
-        int totalW = nameW + gap + hpW;
-        int drawY = calmHint ? cy + 16 : cy + 20;
-
-        g.pose().pushPose();
-        g.pose().translate(cx - totalW * scale * 0.5F, drawY, 0.0F);
-        g.pose().scale(scale, scale, 1.0F);
-        if (!name.isEmpty()) {
-            int nameColor = calmHint ? PenglaiUiPalette.JADE_LIGHT : PenglaiUiPalette.PAPER_LIGHT;
-            g.drawString(font, name, 0, 0, PenglaiUiPalette.scaleAlpha(nameColor, 0.88F * ease), true);
-        }
-        if (!hpText.isEmpty()) {
-            g.drawString(font, hpText, nameW + gap, 0,
-                    PenglaiUiPalette.scaleAlpha(PenglaiUiPalette.SILK, 0.80F * ease), true);
-        }
-        g.pose().popPose();
     }
 
     private static String resolveStageTitle(CultivationStage stage) {

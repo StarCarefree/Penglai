@@ -8,7 +8,6 @@ import cn.star.penglai.art.PenglaiArtItems;
 import cn.star.penglai.art.PenglaiArtRegistry;
 import cn.star.penglai.block.jade.PenglaiJadeBlocks;
 import cn.star.penglai.block.nature.PenglaiNatureBlocks;
-import cn.star.penglai.client.ArtTargetHudState;
 import cn.star.penglai.client.PenglaiClientState;
 import cn.star.penglai.combat.refining.PenglaiRefiningEntities;
 import cn.star.penglai.combat.refining.RefiningCageEntity;
@@ -688,11 +687,10 @@ public final class PenglaiDynamicVisualHarness {
                             1000, 1000, false, ItemStack.EMPTY);
                     return;
                 }
-                boolean locked = ArtTargetHudState.isVisible() && ArtTargetHudState.lockLerp() >= 0.85F;
-                if (v4HudStepTicks == 8 || (locked && clientData.slotCooldownTicks(1) < 996)) {
+                if (v4HudStepTicks == 8 || clientData.slotCooldownTicks(1) < 996) {
                     setSlotCooldownOnServer(server, 1, 1000, 1000);
                 }
-                if ((locked && v4HudStepTicks >= 10 && clientData.slotCooldownTicks(1) >= 995) || v4HudStepTicks >= 28) {
+                if ((v4HudStepTicks >= 10 && clientData.slotCooldownTicks(1) >= 995) || v4HudStepTicks >= 28) {
                     captureV4HudFrame(0, "v4_hud_f0_t0.png");
                 }
             }

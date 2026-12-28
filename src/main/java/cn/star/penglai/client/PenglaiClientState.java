@@ -144,7 +144,6 @@ public final class PenglaiClientState {
         }
 
         Minecraft mc = Minecraft.getInstance();
-        ArtTargetHudState.tick(mc);
         // 客户端仅预递减至 1 tick，由服务端权威归零包唯一触发就绪闪光，防低 TPS 假就绪与二次闪光
         if (mc != null && mc.level != null && !mc.isPaused()) {
             for (int i = 0; i < CultivationData.ART_SLOTS; i++) {
@@ -257,7 +256,6 @@ public final class PenglaiClientState {
             prevCooldowns[i] = 0;
             slotFlashTicks[i] = 0;
         }
-        ArtTargetHudState.clear();
     }
 
     private static float computeIdleFade(float minAlpha, float partialTick) {
