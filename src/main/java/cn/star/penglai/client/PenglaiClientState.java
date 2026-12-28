@@ -89,7 +89,14 @@ public final class PenglaiClientState {
         }
 
         for (int i = 0; i < CultivationData.ART_SLOTS; i++) {
+            int localCd = snapshot.slotCooldownTicks(i);
             int nextCd = next.slotCooldownTicks(i);
+            // 同一冷却周期内抑制 <=3 tick 的网络抖动正漂移，防止整秒边界数字回跳
+            if (localCd > 0 && nextCd > localCd && nextCd - localCd <= 3
+                    && next.slotMaxCooldownTicks(i) == snapshot.slotMaxCooldownTicks(i)) {
+                next.setSlotCooldown(i, localCd, next.slotMaxCooldownTicks(i));
+                nextCd = localCd;
+            }
             if (prevCooldowns[i] > 0 && nextCd == 0) {
                 slotFlashTicks[i] = FLASH_TICKS;
                 idleTicks = 0;
@@ -137,6 +144,18 @@ public final class PenglaiClientState {
         }
 
         Minecraft mc = Minecraft.getInstance();
+        ArtTargetHudState.tick(mc);
+        // 客户端仅预递减至 1 tick，由服务端权威归零包唯一触发就绪闪光，防低 TPS 假就绪与二次闪光
+        if (mc != null && mc.level != null && !mc.isPaused()) {
+            for (int i = 0; i < CultivationData.ART_SLOTS; i++) {
+                int cur = snapshot.slotCooldownTicks(i);
+                if (cur > 1) {
+                    snapshot.setSlotCooldown(i, cur - 1, snapshot.slotMaxCooldownTicks(i));
+                    prevCooldowns[i] = cur - 1;
+                }
+            }
+        }
+
         boolean active = false;
         if (mc != null && mc.player != null) {
             int hurt = mc.player.hurtTime;
@@ -224,15 +243,21 @@ public final class PenglaiClientState {
     public static void clearForDisconnect() {
         snapshot = new CultivationData();
         awaitingBreakthroughReply = false;
+        expDisplayFrom = 0.0F;
+        expDisplayTarget = 0.0F;
+        expEaseTicks = 8;
         noticeQueue.clear();
         currentNoticeAge = 0;
         lastStageIndex = -1;
         idleTicks = 0;
+        lastHurtTime = 0;
+        animTicks = 0L;
         lastBossBarBottomY = 0;
         for (int i = 0; i < CultivationData.ART_SLOTS; i++) {
             prevCooldowns[i] = 0;
             slotFlashTicks[i] = 0;
         }
+        ArtTargetHudState.clear();
     }
 
     private static float computeIdleFade(float minAlpha, float partialTick) {

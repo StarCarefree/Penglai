@@ -152,6 +152,9 @@ public final class PenglaiArtItems {
         zh.accept("notice.penglai.art.unknown", "玉卷灵纹残缺，无法辨认");
         en.accept("notice.penglai.art.unknown", "The scroll runes are incomplete");
 
+        zh.accept("notice.penglai.art.no_target", "附近无有效目标");
+        en.accept("notice.penglai.art.no_target", "No valid target nearby");
+
         zh.accept("notice.penglai.seal.imprinted", "已将《%s》烙印至 %s");
         en.accept("notice.penglai.seal.imprinted", "Imprinted %s onto %s");
 

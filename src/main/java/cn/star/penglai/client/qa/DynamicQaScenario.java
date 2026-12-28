@@ -222,7 +222,7 @@ public final class DynamicQaScenario {
 
     public static List<VfxCase> selectCases(String phase, String filter) {
         String normPhase = phase == null ? "all" : phase.trim().toLowerCase(Locale.ROOT);
-        if (normPhase.equals("items")) {
+        if (normPhase.equals("items") || normPhase.equals("v4_hud") || normPhase.equals("v4_all")) {
             return List.of();
         }
         return CORE_VFX_CASES.stream()
@@ -241,7 +241,22 @@ public final class DynamicQaScenario {
 
     public static boolean shouldRunItems(String phase) {
         String normPhase = phase == null ? "all" : phase.trim().toLowerCase(Locale.ROOT);
+        return normPhase.equals("all") || normPhase.equals("items") || normPhase.equals("v4_all");
+    }
+
+    public static boolean shouldRunUiTabs(String phase) {
+        String normPhase = phase == null ? "all" : phase.trim().toLowerCase(Locale.ROOT);
         return normPhase.equals("all") || normPhase.equals("items");
+    }
+
+    public static boolean shouldRunV4Hud(String phase) {
+        String normPhase = phase == null ? "all" : phase.trim().toLowerCase(Locale.ROOT);
+        return normPhase.equals("v4_hud") || normPhase.equals("v4_all");
+    }
+
+    public static boolean isV4AllPhase(String phase) {
+        String normPhase = phase == null ? "all" : phase.trim().toLowerCase(Locale.ROOT);
+        return normPhase.equals("v4_all");
     }
 
     public static boolean matchesItemFilter(String itemId, String filter) {

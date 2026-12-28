@@ -54,6 +54,14 @@ public final class PenglaiConfig {
             .comment("Player HP ratio required to break free from Live Refining prison.")
             .defineInRange("liveRefineEscapeHpRatio", 0.50, 0.25, 0.90);
 
+    private static final ModConfigSpec.BooleanValue ENABLE_TARGET_RETICLE_HUD = BUILDER
+            .comment("Enable minimal jade target-lock reticle HUD around the crosshair.")
+            .define("enableTargetReticleHud", true);
+
+    private static final ModConfigSpec.BooleanValue SHOW_TARGET_RETICLE_DETAILS = BUILDER
+            .comment("Show compact target health bar and name beneath the lock reticle.")
+            .define("showTargetReticleDetails", true);
+
     public static final ModConfigSpec SPEC = BUILDER.build();
 
     public static boolean enableDebugCommands = true;
@@ -68,6 +76,8 @@ public final class PenglaiConfig {
     public static double penglaiDimensionFarmBonus = 5.0;
     public static double liveRefineTriggerHpRatio = 0.15;
     public static double liveRefineEscapeHpRatio = 0.50;
+    public static boolean enableTargetReticleHud = true;
+    public static boolean showTargetReticleDetails = true;
 
     private PenglaiConfig() {
     }
@@ -86,6 +96,8 @@ public final class PenglaiConfig {
             penglaiDimensionFarmBonus = PENGLAI_DIMENSION_FARM_BONUS.get();
             liveRefineTriggerHpRatio = LIVE_REFINE_TRIGGER_HP_RATIO.get();
             liveRefineEscapeHpRatio = LIVE_REFINE_ESCAPE_HP_RATIO.get();
+            enableTargetReticleHud = ENABLE_TARGET_RETICLE_HUD.get();
+            showTargetReticleDetails = SHOW_TARGET_RETICLE_DETAILS.get();
         }
     }
 }

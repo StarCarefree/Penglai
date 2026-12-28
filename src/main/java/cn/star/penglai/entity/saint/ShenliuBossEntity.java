@@ -175,8 +175,13 @@ public final class ShenliuBossEntity extends PenglaiBossEntity {
         return super.hurt(source, adjusted);
     }
 
+    public boolean isEnraged() {
+        return enraged;
+    }
+
     private void enterEnraged(ServerPlayer attacker) {
         this.enraged = true;
+        this.setAggressive(true);
         this.setTarget(attacker);
         syncBossBarVisibility();
         if (this.level() instanceof ServerLevel level) {
@@ -206,11 +211,18 @@ public final class ShenliuBossEntity extends PenglaiBossEntity {
         if (!enraged) {
             // 中立状态平和游走，绝不主动锁敌
             this.setTarget(null);
+            if (this.isAggressive()) {
+                this.setAggressive(false);
+            }
             syncBossBarVisibility();
             if (this.tickCount % 40 == 0 && this.getHealth() < this.getMaxHealth()) {
                 this.heal(this.getMaxHealth() * 0.02F);
             }
             return;
+        }
+        // 原版 MeleeAttackGoal.stop() 会在目标短暂丢失时重置 aggressive，此处维持激怒态同步
+        if (!this.isAggressive()) {
+            this.setAggressive(true);
         }
         if (vulnerableTicks > 0) {
             vulnerableTicks--;
@@ -347,5 +359,8 @@ public final class ShenliuBossEntity extends PenglaiBossEntity {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         enraged = tag.getBoolean("Enraged");
+        if (enraged) {
+            this.setAggressive(true);
+        }
     }
 }

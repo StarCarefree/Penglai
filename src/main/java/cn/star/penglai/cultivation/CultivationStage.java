@@ -101,6 +101,10 @@ public enum CultivationStage {
         return "realm.penglai.stage." + key;
     }
 
+    public String shortTranslationKey() {
+        return "realm.penglai.stage." + key + ".short";
+    }
+
     public int requiredExp() {
         return requiredExp;
     }

@@ -129,6 +129,15 @@ public final class CultivationData implements INBTSerializable<CompoundTag> {
         return false;
     }
 
+    public boolean hasActiveCooldown() {
+        for (int i = 0; i < ART_SLOTS; i++) {
+            if (slotCooldownTicks[i] > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public boolean alchemyCodexLearned() {
         return alchemyCodexLearned;
     }

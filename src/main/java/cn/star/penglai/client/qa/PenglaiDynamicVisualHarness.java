@@ -8,10 +8,16 @@ import cn.star.penglai.art.PenglaiArtItems;
 import cn.star.penglai.art.PenglaiArtRegistry;
 import cn.star.penglai.block.jade.PenglaiJadeBlocks;
 import cn.star.penglai.block.nature.PenglaiNatureBlocks;
+import cn.star.penglai.client.ArtTargetHudState;
+import cn.star.penglai.client.PenglaiClientState;
 import cn.star.penglai.combat.refining.PenglaiRefiningEntities;
 import cn.star.penglai.combat.refining.RefiningCageEntity;
 import cn.star.penglai.combat.refining.RefiningCoreOrbEntity;
 import cn.star.penglai.combat.refining.RefiningState;
+import cn.star.penglai.cultivation.CultivationData;
+import cn.star.penglai.cultivation.CultivationService;
+import cn.star.penglai.cultivation.CultivationStage;
+import cn.star.penglai.cultivation.PenglaiAttachments;
 import cn.star.penglai.entity.PenglaiEntities;
 import cn.star.penglai.entity.saint.ShenliuBossEntity;
 import cn.star.penglai.equipment.PenglaiEquipmentItems;
@@ -35,6 +41,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
@@ -82,6 +89,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -97,6 +105,20 @@ public final class PenglaiDynamicVisualHarness {
     private static final String WORLD_NAME = "penglai_dynamic_qa_tmp";
     private static final String DUMMY_TAG = "penglai_qa_dummy";
     private static final long WATCHDOG_TIMEOUT_SEC = 300L;
+    private static final Set<String> V4_VOXEL_WEAPON_IDS = Set.of(
+            "qingfeng_spirit_sword",
+            "huangyan_spirit_sword",
+            "zhenlong_yuangu_sword",
+            "wushang_bian_blade",
+            "liekong_heavy_axe",
+            "liuyun_halberd",
+            "shenliu_branch_staff",
+            "luoxing_spirit_bow",
+            "qianhe_feather_fan",
+            "xuanwu_zhenyue_shield",
+            "qinglian_pure_vase",
+            "qingming_immortal_bell"
+    );
 
     private static final AtomicBoolean INSTALLED = new AtomicBoolean(false);
     private static PenglaiDynamicVisualHarness INSTANCE;
@@ -105,6 +127,7 @@ public final class PenglaiDynamicVisualHarness {
         WAIT_TITLE,
         WAIT_WORLD_LOAD,
         BUILD_STAGE,
+        STAGE_A_V4_HUD,
         STAGE_A_UI_INV,
         STAGE_A_UI_TABS,
         STAGE_A_HELD,
@@ -181,10 +204,31 @@ public final class PenglaiDynamicVisualHarness {
     private int heldItemIndex = 0;
     private int heldCameraStep = 0;
     private boolean heldEquipped = false;
+    private boolean heldSideAnchorReady = false;
+    private int heldSideAnchorSettleTicks = 0;
     private BufferedImage heldFp;
+    private BufferedImage heldTpSide;
     private BufferedImage heldTpBack;
     private BufferedImage heldTpFront;
+    private volatile UUID heldSideAnchorUuid = null;
     private final List<DynamicQaSheetComposer.HeldItemEntry> heldOverviewEntries = new ArrayList<>();
+
+    private int v4HudStep = 0;
+    private boolean v4HudInitDone = false;
+    private boolean v4HudStepPrepared = false;
+    private int v4HudStepTicks = 0;
+    private double v4HudGuiScale = 2.0;
+    private volatile UUID v4HudZombieUuid = null;
+    private BufferedImage[] v4HudFrames = new BufferedImage[7];
+    private static final String[] V4_HUD_LABELS = {
+            "T=0t · 仙三 · C=50s + 锁敌",
+            "T=20t · 真实冷却 C=49s",
+            "T=40t · 真实冷却 C=48s",
+            "T=60t · 真实冷却 C=47s",
+            "亚秒特写 · C=12t (0.6)",
+            "二组技能 · 一极 · 御雷/乱古/虚神",
+            "境界短名 · 苦海 (LUNHAI_KUHAI)"
+    };
 
     private int lightingIndex = 0;
     private int caseIndex = 0;
@@ -235,8 +279,12 @@ public final class PenglaiDynamicVisualHarness {
     private PenglaiDynamicVisualHarness() {
         this.lightingModes = DynamicQaScenario.LightingMode.resolve(lightingSetting);
         this.vfxCases = DynamicQaScenario.selectCases(phase, filter);
+        boolean v4Only = DynamicQaScenario.isV4AllPhase(phase) && (filter == null || filter.isBlank());
         for (DeferredItem<? extends Item> item : PenglaiEquipmentItems.allEquipmentItems()) {
             String path = item.getId().getPath();
+            if (v4Only && !V4_VOXEL_WEAPON_IDS.contains(path)) {
+                continue;
+            }
             if (DynamicQaScenario.matchesItemFilter(path, filter)) {
                 this.heldItems.add(item);
             }
@@ -332,6 +380,7 @@ public final class PenglaiDynamicVisualHarness {
                 case WAIT_TITLE -> tickWaitTitle(mc);
                 case WAIT_WORLD_LOAD -> tickWaitWorldLoad(mc);
                 case BUILD_STAGE -> tickBuildStage(mc);
+                case STAGE_A_V4_HUD -> tickStageAV4Hud(mc);
                 case STAGE_A_UI_INV -> tickStageAUiInv(mc);
                 case STAGE_A_UI_TABS -> tickStageAUiTabs(mc);
                 case STAGE_A_HELD -> tickStageAHeld(mc);
@@ -490,14 +539,276 @@ public final class PenglaiDynamicVisualHarness {
             lockCamera = true;
             lockedYaw = 180.0F;
             lockedPitch = -6.0F;
-            if (DynamicQaScenario.shouldRunItems(phase)) {
+            if (DynamicQaScenario.shouldRunV4Hud(phase)) {
+                resetV4HudState();
+                transition(State.STAGE_A_V4_HUD);
+            } else if (DynamicQaScenario.shouldRunUiTabs(phase)) {
                 prepareUiTabs();
                 transition(State.STAGE_A_UI_INV);
+            } else if (DynamicQaScenario.shouldRunItems(phase)) {
+                heldItemIndex = 0;
+                heldCameraStep = 0;
+                heldEquipped = false;
+                transition(State.STAGE_A_HELD);
             } else {
                 mc.options.hideGui = true;
                 transition(State.STAGE_B_SETUP_LIGHTING);
             }
         }
+    }
+
+    private void resetV4HudState() {
+        v4HudStep = 0;
+        v4HudInitDone = false;
+        v4HudStepPrepared = false;
+        v4HudStepTicks = 0;
+        v4HudZombieUuid = null;
+        v4HudFrames = new BufferedImage[7];
+    }
+
+    private void tickStageAV4Hud(Minecraft mc) {
+        IntegratedServer server = mc.getSingleplayerServer();
+        if (server == null || mc.player == null) {
+            transition(State.FINALIZE);
+            return;
+        }
+
+        if (!v4HudInitDone) {
+            v4HudInitDone = true;
+            v4HudStepPrepared = false;
+            v4HudStepTicks = 0;
+            v4HudGuiScale = Math.max(1.0, mc.getWindow().getGuiScale());
+            mc.setScreen(null);
+            mc.options.hideGui = false;
+            mc.options.fov().set(74);
+            mc.options.setCameraType(CameraType.FIRST_PERSON);
+            restoreCameraEntity(mc);
+            lockCamera = true;
+            lockedYaw = 180.0F;
+            lockedPitch = 0.0F;
+            server.execute(() -> {
+                ServerLevel level = server.overworld();
+                clearArena(level);
+                level.setDayTime(DynamicQaScenario.LightingMode.DAY.dayTime);
+                level.setWeatherParameters(100000, 0, false, false);
+                ServerPlayer sp = firstPlayer(server);
+                if (sp != null) {
+                    sp.setGameMode(GameType.SURVIVAL);
+                    sp.setInvulnerable(true);
+                    sp.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                    sp.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+                    sp.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+                    sp.teleportTo(level, 0.5, DynamicQaScenario.ARENA_FLOOR_Y, 1.0, 180.0F, 0.0F);
+                    sp.setHealth(sp.getMaxHealth());
+                    sp.inventoryMenu.broadcastChanges();
+                }
+                // 在玩家正前方 9 格放置静止无敌僵尸以触发 ArtTargetHudState 灵识锁敌
+                LivingEntity zombie = spawnDummy(level, EntityType.ZOMBIE,
+                        new Vec3(0.5, DynamicQaScenario.ARENA_FLOOR_Y, -8.0));
+                if (zombie != null) {
+                    zombie.setYRot(0.0F);
+                    zombie.setYHeadRot(0.0F);
+                    zombie.setYBodyRot(0.0F);
+                    zombie.setHealth(zombie.getMaxHealth() * 0.72F);
+                    v4HudZombieUuid = zombie.getUUID();
+                }
+            });
+            return;
+        }
+
+        if (v4HudStep >= 7) {
+            BufferedImage[] snapshot = v4HudFrames;
+            double gs = v4HudGuiScale;
+            Path sheetPath = outDir.resolve("sheets/v4_hud_cooldown_and_reticle.png");
+            manifestShots.add(new ManifestShot("sheet_v4_hud", sheetPath.getFileName().toString(), relativizePath(sheetPath)));
+            submitTask(() -> {
+                try {
+                    BufferedImage sheet = DynamicQaSheetComposer.composeV4HudSheet(snapshot, V4_HUD_LABELS, gs);
+                    DynamicQaSheetComposer.writePng(sheet, sheetPath);
+                } catch (IOException e) {
+                    recordError("Failed to compose V4 HUD sheet", e);
+                }
+            });
+            server.execute(() -> {
+                ServerLevel level = server.overworld();
+                if (v4HudZombieUuid != null) {
+                    Entity z = level.getEntity(v4HudZombieUuid);
+                    if (z != null) {
+                        z.discard();
+                    }
+                    v4HudZombieUuid = null;
+                }
+                ServerPlayer sp = firstPlayer(server);
+                if (sp != null) {
+                    sp.setGameMode(GameType.CREATIVE);
+                    sp.setInvulnerable(true);
+                    sp.getAbilities().flying = true;
+                    sp.onUpdateAbilities();
+                    sp.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                    CultivationData data = PenglaiAttachments.get(sp);
+                    data.setStageIndex(CultivationStage.MORTAL.index());
+                    for (int i = 0; i < CultivationData.ART_SLOTS; i++) {
+                        data.setSlotCooldown(i, 0, 0);
+                    }
+                    CultivationService.applyRealmModifiers(sp, data);
+                    CultivationService.sync(sp, data);
+                }
+            });
+            if (DynamicQaScenario.shouldRunItems(phase)) {
+                if (DynamicQaScenario.shouldRunUiTabs(phase)) {
+                    prepareUiTabs();
+                    transition(State.STAGE_A_UI_INV);
+                } else {
+                    heldItemIndex = 0;
+                    heldCameraStep = 0;
+                    heldEquipped = false;
+                    transition(State.STAGE_A_HELD);
+                }
+            } else if (!vfxCases.isEmpty()) {
+                transition(State.STAGE_B_SETUP_LIGHTING);
+            } else {
+                transition(State.FINALIZE);
+            }
+            return;
+        }
+
+        v4HudStepTicks++;
+        PenglaiClientState.markInteraction();
+        CultivationData clientData = PenglaiClientState.snapshot();
+
+        switch (v4HudStep) {
+            case 0 -> {
+                if (!v4HudStepPrepared) {
+                    v4HudStepPrepared = true;
+                    v4HudStepTicks = 0;
+                    applyV4HudPresetOnServer(server, CultivationStage.XIANTAI_3,
+                            PenglaiArtRegistry.SUSHI_GUIYUAN,
+                            PenglaiArtRegistry.JIUXIAO_THUNDER,
+                            PenglaiArtRegistry.CANGHAI_FUTIAN,
+                            1000, 1000, false, ItemStack.EMPTY);
+                    return;
+                }
+                boolean locked = ArtTargetHudState.isVisible() && ArtTargetHudState.lockLerp() >= 0.85F;
+                if (v4HudStepTicks == 8 || (locked && clientData.slotCooldownTicks(1) < 996)) {
+                    setSlotCooldownOnServer(server, 1, 1000, 1000);
+                }
+                if ((locked && v4HudStepTicks >= 10 && clientData.slotCooldownTicks(1) >= 995) || v4HudStepTicks >= 28) {
+                    captureV4HudFrame(0, "v4_hud_f0_t0.png");
+                }
+            }
+            case 1 -> {
+                if (clientData.slotCooldownTicks(1) <= 980 || v4HudStepTicks >= 36) {
+                    captureV4HudFrame(1, "v4_hud_f1_t20.png");
+                }
+            }
+            case 2 -> {
+                if (clientData.slotCooldownTicks(1) <= 960 || v4HudStepTicks >= 36) {
+                    captureV4HudFrame(2, "v4_hud_f2_t40.png");
+                }
+            }
+            case 3 -> {
+                if (clientData.slotCooldownTicks(1) <= 940 || v4HudStepTicks >= 36) {
+                    captureV4HudFrame(3, "v4_hud_f3_t60.png");
+                }
+            }
+            case 4 -> {
+                if (!v4HudStepPrepared) {
+                    v4HudStepPrepared = true;
+                    v4HudStepTicks = 0;
+                    setSlotCooldownOnServer(server, 1, 14, 1000);
+                    return;
+                }
+                int cd = clientData.slotCooldownTicks(1);
+                if ((cd > 0 && cd <= 13) || v4HudStepTicks >= 16) {
+                    captureV4HudFrame(4, "v4_hud_f4_subsec.png");
+                }
+            }
+            case 5 -> {
+                if (!v4HudStepPrepared) {
+                    v4HudStepPrepared = true;
+                    v4HudStepTicks = 0;
+                    applyV4HudPresetOnServer(server, CultivationStage.SIJI_1,
+                            PenglaiArtRegistry.YULEI_SHU,
+                            PenglaiArtRegistry.LUANGU_AXE,
+                            PenglaiArtRegistry.XUSHEN_SHU,
+                            0, 0, false, ItemStack.EMPTY);
+                    return;
+                }
+                if (v4HudStepTicks >= 6) {
+                    captureV4HudFrame(5, "v4_hud_f5_group2.png");
+                }
+            }
+            case 6 -> {
+                if (!v4HudStepPrepared) {
+                    v4HudStepPrepared = true;
+                    v4HudStepTicks = 0;
+                    applyV4HudPresetOnServer(server, CultivationStage.LUNHAI_KUHAI,
+                            PenglaiArtRegistry.YULEI_SHU,
+                            PenglaiArtRegistry.LUANGU_AXE,
+                            PenglaiArtRegistry.XUSHEN_SHU,
+                            0, 0, false, new ItemStack(PenglaiEquipmentItems.QINGFENG_SPIRIT_SWORD.get()));
+                    return;
+                }
+                if (v4HudStepTicks >= 8) {
+                    captureV4HudFrame(6, "v4_hud_f6_kuhai.png");
+                }
+            }
+            default -> v4HudStep = 7;
+        }
+    }
+
+    private void captureV4HudFrame(int index, String fileName) {
+        Path rawPath = outDir.resolve("raw/v4_hud/" + fileName);
+        requestCapture("v4_hud", rawPath, 0, (img, path) -> {
+            v4HudFrames[index] = img;
+            submitWritePng(img, path);
+            v4HudStep = index + 1;
+            v4HudStepPrepared = false;
+            v4HudStepTicks = 0;
+        });
+    }
+
+    private static void applyV4HudPresetOnServer(IntegratedServer server,
+                                                 CultivationStage stage,
+                                                 ResourceLocation slot0,
+                                                 ResourceLocation slot1,
+                                                 ResourceLocation slot2,
+                                                 int cdSlot1,
+                                                 int maxCdSlot1,
+                                                 boolean showAlchemy,
+                                                 ItemStack mainHand) {
+        server.execute(() -> {
+            ServerPlayer sp = firstPlayer(server);
+            if (sp == null) {
+                return;
+            }
+            CultivationData data = PenglaiAttachments.get(sp);
+            data.setStageIndex(stage.index());
+            data.setExp(stage.isMaxStage() ? 0 : Math.round(stage.requiredExp() * 0.65F));
+            data.setEquippedArt(0, slot0);
+            data.setEquippedArt(1, slot1);
+            data.setEquippedArt(2, slot2);
+            data.setSlotCooldown(0, 0, 0);
+            data.setSlotCooldown(1, cdSlot1, maxCdSlot1);
+            data.setSlotCooldown(2, 0, 0);
+            data.setAlchemyCodexLearned(showAlchemy);
+            sp.setItemInHand(InteractionHand.MAIN_HAND, mainHand);
+            sp.inventoryMenu.broadcastChanges();
+            CultivationService.applyRealmModifiers(sp, data);
+            CultivationService.sync(sp, data);
+        });
+    }
+
+    private static void setSlotCooldownOnServer(IntegratedServer server, int slot, int cd, int maxCd) {
+        server.execute(() -> {
+            ServerPlayer sp = firstPlayer(server);
+            if (sp == null) {
+                return;
+            }
+            CultivationData data = PenglaiAttachments.get(sp);
+            data.setSlotCooldown(slot, cd, maxCd);
+            CultivationService.sync(sp, data);
+        });
     }
 
     private void tickStageAUiInv(Minecraft mc) {
@@ -650,6 +961,8 @@ public final class PenglaiDynamicVisualHarness {
             return;
         }
         if (heldItemIndex >= heldItems.size()) {
+            restoreCameraEntity(mc);
+            discardHeldSideCameraAnchor(server);
             if (!heldOverviewEntries.isEmpty()) {
                 List<DynamicQaSheetComposer.HeldItemEntry> snapshot = new ArrayList<>(heldOverviewEntries);
                 heldOverviewEntries.clear();
@@ -690,11 +1003,16 @@ public final class PenglaiDynamicVisualHarness {
         if (!heldEquipped) {
             heldEquipped = true;
             heldFp = null;
+            heldTpSide = null;
             heldTpBack = null;
             heldTpFront = null;
             heldCameraStep = 0;
+            heldSideAnchorReady = false;
+            heldSideAnchorSettleTicks = 0;
             // 原版 hideGui=true 会跳过 renderItemInHand，第一人称手持截图必须保持 hideGui=false
             mc.options.hideGui = false;
+            mc.options.fov().set(74);
+            restoreCameraEntity(mc);
             lockCamera = true;
             lockedYaw = 180.0F;
             lockedPitch = 2.0F;
@@ -703,11 +1021,12 @@ public final class PenglaiDynamicVisualHarness {
                 if (sp != null) {
                     sp.teleportTo(server.overworld(), 0.5, DynamicQaScenario.ARENA_FLOOR_Y, 1.0, 180.0F, 2.0F);
                     sp.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+                    // 拍手持武器时不穿厚宽袍，避免遮挡手臂与握柄契合度
                     if (isArmor) {
                         sp.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
                         sp.setItemSlot(EquipmentSlot.CHEST, new ItemStack(item));
                     } else {
-                        sp.setItemSlot(EquipmentSlot.CHEST, new ItemStack(PenglaiEquipmentItems.LINGCAN_ROBE.get()));
+                        sp.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
                         sp.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
                     }
                     sp.inventoryMenu.broadcastChanges();
@@ -718,8 +1037,9 @@ public final class PenglaiDynamicVisualHarness {
             return;
         }
 
-        // 等待 12 tick 让 itemInHandRenderer 的切换抬手动画稳定至 mainHandHeight == 1.0F
-        if (heldCameraStep == 0 && stateTicks >= 12) {
+        // 慢攻速重兵器（如 0.95 攻速重斧）需等攻击冷却蓄满与 mainHandHeight 完整回弹至 1.0F 再拍 1P
+        if (heldCameraStep == 0 && stateTicks >= 32
+                && (mc.player == null || mc.player.getAttackStrengthScale(1.0F) >= 0.999F || stateTicks >= 48)) {
             mc.options.hideGui = false;
             mc.options.setCameraType(CameraType.FIRST_PERSON);
             Path path = outDir.resolve("raw/held/" + itemId + "_fp.png");
@@ -727,21 +1047,38 @@ public final class PenglaiDynamicVisualHarness {
                 heldFp = img;
                 submitWritePng(img, p);
                 heldCameraStep = 1;
+                heldSideAnchorReady = false;
+                heldSideAnchorSettleTicks = 0;
                 mc.options.hideGui = true;
-                mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                prepareHeldSideCameraAnchor(server);
                 stateTicks = 0;
             });
             return;
         }
-        if (heldCameraStep == 1 && stateTicks >= 3) {
-            Path path = outDir.resolve("raw/held/" + itemId + "_tp_back.png");
-            requestCapture("held_tp_back", path, 2, (img, p) -> {
-                heldTpBack = img;
-                submitWritePng(img, p);
-                heldCameraStep = 2;
-                mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
-                stateTicks = 0;
-            });
+        if (heldCameraStep == 1) {
+            int anchorId = activeCamAnchorEntityId.get();
+            boolean clientSeesAnchor = anchorId != -1 && mc.level != null && mc.level.getEntity(anchorId) != null;
+            if (!heldSideAnchorReady) {
+                if (clientSeesAnchor || stateTicks >= 10) {
+                    heldSideAnchorReady = true;
+                    heldSideAnchorSettleTicks = 0;
+                }
+                return;
+            }
+            heldSideAnchorSettleTicks++;
+            if (heldSideAnchorSettleTicks >= 3) {
+                Path path = outDir.resolve("raw/held/" + itemId + "_tp_side.png");
+                requestCapture("held_tp_side", path, 2, (img, p) -> {
+                    heldTpSide = img;
+                    submitWritePng(img, p);
+                    restoreCameraEntity(mc);
+                    discardHeldSideCameraAnchor(server);
+                    heldCameraStep = 2;
+                    mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+                    stateTicks = 0;
+                });
+            }
             return;
         }
         if (heldCameraStep == 2 && stateTicks >= 3) {
@@ -749,21 +1086,89 @@ public final class PenglaiDynamicVisualHarness {
             requestCapture("held_tp_front", path, 2, (img, p) -> {
                 heldTpFront = img;
                 submitWritePng(img, p);
+                heldCameraStep = 3;
+                mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                stateTicks = 0;
+            });
+            return;
+        }
+        if (heldCameraStep == 3 && stateTicks >= 3) {
+            Path path = outDir.resolve("raw/held/" + itemId + "_tp_back.png");
+            requestCapture("held_tp_back", path, 2, (img, p) -> {
+                heldTpBack = img;
+                submitWritePng(img, p);
                 String displayName = new ItemStack(item).getHoverName().getString();
                 heldOverviewEntries.add(new DynamicQaSheetComposer.HeldItemEntry(
                         itemId,
                         displayName,
-                        DynamicQaSheetComposer.downscale(heldFp, 420, 236),
-                        DynamicQaSheetComposer.downscale(heldTpBack, 420, 236),
-                        DynamicQaSheetComposer.downscale(heldTpFront, 420, 236)));
+                        DynamicQaSheetComposer.downscale(heldFp, 360, 202),
+                        DynamicQaSheetComposer.downscale(heldTpSide, 360, 202),
+                        DynamicQaSheetComposer.downscale(heldTpFront, 360, 202),
+                        DynamicQaSheetComposer.downscale(heldTpBack, 360, 202)));
                 heldFp = null;
-                heldTpBack = null;
+                heldTpSide = null;
                 heldTpFront = null;
+                heldTpBack = null;
                 heldItemIndex++;
                 heldEquipped = false;
                 stateTicks = 0;
             });
         }
+    }
+
+    private void prepareHeldSideCameraAnchor(IntegratedServer server) {
+        server.execute(() -> {
+            ServerLevel level = server.overworld();
+            if (heldSideAnchorUuid != null) {
+                Entity old = level.getEntity(heldSideAnchorUuid);
+                if (old != null) {
+                    old.discard();
+                }
+                heldSideAnchorUuid = null;
+            }
+            ArmorStand camAnchor = EntityType.ARMOR_STAND.create(level);
+            if (camAnchor == null) {
+                return;
+            }
+            // 玩家位于 (0.5, floor, 1.0) 面朝 -Z(yaw=180)，正右偏前 2.4m 垂直看向持武器右臂中心
+            double eyeX = 2.80;
+            double eyeY = DynamicQaScenario.ARENA_FLOOR_Y + 1.25;
+            double eyeZ = 0.35;
+            double targetX = 0.80;
+            double targetY = DynamicQaScenario.ARENA_FLOOR_Y + 1.15;
+            double targetZ = 0.65;
+            double dx = targetX - eyeX;
+            double dy = targetY - eyeY;
+            double dz = targetZ - eyeZ;
+            double horiz = Math.sqrt(dx * dx + dz * dz);
+            float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+            float pitch = (float) -Math.toDegrees(Math.atan2(dy, horiz));
+            camAnchor.setPos(eyeX, eyeY - camAnchor.getEyeHeight(), eyeZ);
+            camAnchor.setInvisible(true);
+            camAnchor.setNoGravity(true);
+            camAnchor.setInvulnerable(true);
+            camAnchor.addTag(DUMMY_TAG);
+            applyLockedRotation(camAnchor, yaw, pitch);
+            level.addFreshEntity(camAnchor);
+            heldSideAnchorUuid = camAnchor.getUUID();
+            activeCamAnchorYaw = yaw;
+            activeCamAnchorPitch = pitch;
+            activeCamAnchorEntityId.set(camAnchor.getId());
+        });
+    }
+
+    private void discardHeldSideCameraAnchor(IntegratedServer server) {
+        UUID uuid = heldSideAnchorUuid;
+        if (uuid == null) {
+            return;
+        }
+        heldSideAnchorUuid = null;
+        server.execute(() -> {
+            Entity e = server.overworld().getEntity(uuid);
+            if (e != null) {
+                e.discard();
+            }
+        });
     }
 
     private void tickStageBSetupLighting(Minecraft mc) {

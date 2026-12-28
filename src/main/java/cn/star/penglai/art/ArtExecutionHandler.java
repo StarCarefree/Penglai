@@ -205,13 +205,16 @@ public final class ArtExecutionHandler {
 
     public static void executeLuanguRelease(ServerPlayer player, ItemStack weapon) {
         ServerLevel level = player.serverLevel();
-        Vec3 look = flattenLook(player.getLookAngle());
+        ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(
+                player, player.position().add(0.0, 0.6, 0.0), 18.0, 18.0, true);
         float mult = 5.0F * (float) AccessoryLookup.getWeaponArtDamageMultiplier(player, PenglaiArtRegistry.LUANGU_AXE);
         float dmg = ArtDamageHelper.getPlayerTotalAttack(player) * mult;
-        Vec3 start = player.position().add(look.scale(1.6)).add(0.0, 0.6, 0.0);
+        Vec3 start = player.position().add(aim.direction().scale(1.6)).add(0.0, 0.6, 0.0);
         ArtEffectEntity e = ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.LUANGU_AXE, ArtTier.SIJI_WEAPON, start, dmg);
-        e.setVelocityVec(look.scale(0.85));
-        e.setYRotDeg(player.getYRot());
+        e.setVelocityVec(aim.direction().scale(0.90));
+        e.setYRotDeg(aim.yawDeg());
+        e.configureCombatBounds(3.40F, 3.00F);
+        e.configureHoming(aim.target() != null ? aim.target().getUUID() : null, 6.5F, 10.0F, true);
         ArtVfxProfiles.burst(level, PenglaiArtRegistry.LUANGU_AXE, start, 3.2F, 22);
         level.playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.IRON_GOLEM_ATTACK, SoundSource.PLAYERS, 1.0F, 0.55F);
@@ -331,16 +334,7 @@ public final class ArtExecutionHandler {
     }
 
     static LivingEntity findClosestEnemy(ServerPlayer player, double range) {
-        LivingEntity best = null;
-        double bestSq = range * range;
-        for (LivingEntity e : nearbyEnemies(player.serverLevel(), player, player.position(), range)) {
-            double d = e.distanceToSqr(player);
-            if (d < bestSq) {
-                bestSq = d;
-                best = e;
-            }
-        }
-        return best;
+        return ArtTargetResolver.findClosestHostile(player, player.position(), range, 4.5);
     }
 
     // =========================================================================
@@ -349,21 +343,27 @@ public final class ArtExecutionHandler {
 
     static boolean castYuleiShu(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        LivingEntity target = raycastLiving(player, 18.0);
-        Vec3 pos = target != null ? target.position() : raycastPoint(player, 18.0);
+        LivingEntity target = ArtTargetResolver.resolveTargetEntity(player, 18.0, 16.0);
+        Vec3 pos = target != null ? target.position() : ArtTargetResolver.resolveGroundTargetPoint(player, 18.0, 4.5, 16.0);
         float dmg = 8.0F + 0.85F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.YULEI_SHU, ArtTier.DAOGONG_MINOR, pos, 0.0F);
         ArtVfxProfiles.burst(level, PenglaiArtRegistry.YULEI_SHU, pos.add(0.0, 0.8, 0.0), 2.2F, 18);
+        boolean hitAny = false;
         if (target != null) {
             float mult = target.isInWaterRainOrBubble() ? 1.25F : 1.0F;
-            ArtDamageHelper.dealMagicDamage(player, target, dmg * mult, true);
+            hitAny = ArtDamageHelper.dealMagicDamage(player, target, dmg * mult, true);
             target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20, 2, false, true, true));
         } else {
-            for (LivingEntity e : nearbyEnemies(level, player, pos, 2.2)) {
+            for (LivingEntity e : nearbyEnemies(level, player, pos, 2.8)) {
                 float mult = e.isInWaterRainOrBubble() ? 1.25F : 1.0F;
-                ArtDamageHelper.dealMagicDamage(player, e, dmg * mult, true);
+                if (ArtDamageHelper.dealMagicDamage(player, e, dmg * mult, true)) {
+                    hitAny = true;
+                }
                 e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20, 2, false, true, true));
             }
+        }
+        if (hitAny) {
+            emitHitConfirm(player);
         }
         level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.PLAYERS, 0.65F, 1.35F);
         return true;
@@ -372,15 +372,19 @@ public final class ArtExecutionHandler {
     static boolean castShenhuoJue(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         float dmg = (5.0F + 0.45F * ArtDamageHelper.getPlayerTotalAttack(player)) * fireEquipMult(player);
-        Vec3 baseLook = player.getLookAngle().normalize();
-        Vec3 start = player.getEyePosition().add(baseLook.scale(0.8));
+        Vec3 origin = player.getEyePosition().add(player.getLookAngle().normalize().scale(0.8));
+        ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(player, origin, 20.0, 18.0, false);
+        UUID lockId = aim.target() != null ? aim.target().getUUID() : null;
         for (int i = -1; i <= 1; i++) {
-            Vec3 dir = baseLook.yRot(i * 14.0F * Mth.DEG_TO_RAD);
-            ArtEffectEntity e = ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.SHENHUO_JUE, ArtTier.DAOGONG_MINOR, start, dmg);
-            e.setVelocityVec(dir.scale(0.85));
-            e.setYRotDeg(player.getYRot() + i * 14.0F);
+            Vec3 dir = aim.direction().yRot(i * 10.0F * Mth.DEG_TO_RAD);
+            ArtEffectEntity e = ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.SHENHUO_JUE, ArtTier.DAOGONG_MINOR, origin, dmg);
+            e.setVelocityVec(dir.scale(0.90));
+            e.setYRotDeg(aim.yawDeg() + i * 10.0F);
+            e.setXRotDeg(aim.pitchDeg());
+            e.configureCombatBounds(1.55F, 1.80F);
+            e.configureHoming(lockId, 9.0F, 8.0F, false);
         }
-        ArtVfxProfiles.burst(level, PenglaiArtRegistry.SHENHUO_JUE, start, 1.6F, 14);
+        ArtVfxProfiles.burst(level, PenglaiArtRegistry.SHENHUO_JUE, origin, 1.6F, 14);
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLAZE_SHOOT, SoundSource.PLAYERS, 0.7F, 1.2F);
         return true;
     }
@@ -407,17 +411,20 @@ public final class ArtExecutionHandler {
     static boolean castQingfengRen(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         float dmg = (5.0F + 0.65F * ArtDamageHelper.getPlayerTotalAttack(player)) * waterWindEquipMult(player);
-        Vec3 dir = player.getLookAngle().normalize();
-        Vec3 start = player.getEyePosition().add(dir.scale(0.9));
+        Vec3 origin = player.getEyePosition().add(player.getLookAngle().normalize().scale(0.9));
+        ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(player, origin, 22.0, 18.0, false);
+        UUID lockId = aim.target() != null ? aim.target().getUUID() : null;
         for (int i = 0; i < 2; i++) {
-            float offset = i == 0 ? -0.25F : 0.25F;
+            float offset = i == 0 ? -0.18F : 0.18F;
             ArtEffectEntity e = ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.QINGFENG_REN, ArtTier.DAOGONG_MINOR,
-                    start.add(0.0, offset, 0.0), dmg);
-            e.setVelocityVec(dir.scale(1.05));
-            e.setYRotDeg(player.getYRot());
-            e.setXRotDeg(i == 0 ? 18.0F : -18.0F);
+                    origin.add(0.0, offset, 0.0), dmg);
+            e.setVelocityVec(aim.direction().scale(1.10));
+            e.setYRotDeg(aim.yawDeg());
+            e.setXRotDeg(aim.pitchDeg() + (i == 0 ? 10.0F : -10.0F));
+            e.configureCombatBounds(1.70F, 1.90F);
+            e.configureHoming(lockId, 8.0F, 8.0F, false);
         }
-        ArtVfxProfiles.burst(level, PenglaiArtRegistry.QINGFENG_REN, start, 1.5F, 12);
+        ArtVfxProfiles.burst(level, PenglaiArtRegistry.QINGFENG_REN, origin, 1.5F, 12);
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.75F, 1.45F);
         return true;
     }
@@ -436,7 +443,9 @@ public final class ArtExecutionHandler {
     static boolean castXuanshiZhang(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         Vec3 look = flattenLook(player.getLookAngle());
-        Vec3 wallPos = player.position().add(look.scale(2.5));
+        Vec3 rawPos = player.position().add(look.scale(2.5));
+        double gy = ArtTargetResolver.resolveGroundY(level, rawPos.x, rawPos.y + 1.5, rawPos.z, 6, 3, player.getY());
+        Vec3 wallPos = new Vec3(rawPos.x, gy, rawPos.z);
         ArtEffectEntity wall = ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.XUANSHI_ZHANG, ArtTier.DAOGONG_MINOR, wallPos, 0.0F);
         wall.setYRotDeg(player.getYRot());
         wall.setWardHp(45);
@@ -447,13 +456,24 @@ public final class ArtExecutionHandler {
 
     static boolean castGengjinJianzhi(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        LivingEntity target = raycastLiving(player, 22.0);
-        Vec3 end = target != null ? target.position().add(0.0, target.getBbHeight() * 0.5, 0.0) : raycastPoint(player, 22.0);
-        spawnBeam(level, player, id("gengjin_jianzhi"), ArtTier.DAOGONG_MINOR, player.getEyePosition(), end);
-        if (target != null) {
-            float dmg = 6.5F + 0.65F * ArtDamageHelper.getPlayerTotalAttack(player);
-            dealPierceMagic(player, target, dmg, 0.25F);
-            ArtVfxProfiles.burst(level, id("gengjin_jianzhi"), end, 1.5F, 14);
+        Vec3 eye = player.getEyePosition();
+        LivingEntity target = ArtTargetResolver.resolveTargetEntity(player, 22.0, 15.0);
+        Vec3 end = target != null
+                ? ArtTargetResolver.getTargetCenter(target)
+                : ArtTargetResolver.resolveGroundTargetPoint(player, 22.0, 4.0, 15.0);
+        spawnBeam(level, player, id("gengjin_jianzhi"), ArtTier.DAOGONG_MINOR, eye, end);
+        float dmg = 6.5F + 0.65F * ArtDamageHelper.getPlayerTotalAttack(player);
+        LivingEntity victim = target;
+        if (victim == null) {
+            List<LivingEntity> swept = nearbyEnemiesAlongSegment(level, player, eye, end, 1.3, 1.8);
+            if (!swept.isEmpty()) {
+                victim = swept.get(0);
+            }
+        }
+        if (victim != null) {
+            dealPierceMagic(player, victim, dmg, 0.25F);
+            emitHitConfirm(player);
+            ArtVfxProfiles.burst(level, id("gengjin_jianzhi"), ArtTargetResolver.getTargetCenter(victim), 1.5F, 14);
         }
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.AMETHYST_CLUSTER_HIT, SoundSource.PLAYERS, 0.85F, 1.7F);
         return true;
@@ -461,11 +481,11 @@ public final class ArtExecutionHandler {
 
     static boolean castQingmuFuling(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 16.0);
+        Vec3 pos = targetPointOrLook(player, 16.0, 4.5);
         ArtVfxProfiles.spawn(level, player, id("qingmu_fuling"), ArtTier.DAOGONG_MINOR, pos, 0.0F);
-        ArtVfxProfiles.burst(level, id("qingmu_fuling"), pos, 3.0F, 18);
+        ArtVfxProfiles.burst(level, id("qingmu_fuling"), pos, 3.4F, 18);
         float dmg = 5.0F + 0.45F * ArtDamageHelper.getPlayerTotalAttack(player);
-        for (LivingEntity e : nearbyEnemies(level, player, pos, 3.0)) {
+        for (LivingEntity e : nearbyEnemies(level, player, pos, 3.4)) {
             ArtDamageHelper.dealMagicDamage(player, e, dmg, false);
             if (ArtDamageHelper.isBossLike(e)) {
                 e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30, 1, false, true, true));
@@ -479,16 +499,27 @@ public final class ArtExecutionHandler {
 
     static boolean castXuanbingCi(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        LivingEntity target = raycastLiving(player, 14.0);
-        Vec3 pos = target != null ? target.position() : raycastPoint(player, 14.0);
-        spawnBeam(level, player, id("xuanbing_ci"), ArtTier.DAOGONG_MINOR, player.getEyePosition(), pos.add(0.0, 0.8, 0.0));
+        Vec3 eye = player.getEyePosition();
+        LivingEntity target = ArtTargetResolver.resolveTargetEntity(player, 15.0, 16.0);
+        Vec3 end = target != null
+                ? ArtTargetResolver.getTargetCenter(target)
+                : ArtTargetResolver.resolveGroundTargetPoint(player, 15.0, 4.0, 16.0).add(0.0, 0.8, 0.0);
+        spawnBeam(level, player, id("xuanbing_ci"), ArtTier.DAOGONG_MINOR, eye, end);
         float dmg = (7.0F + 0.60F * ArtDamageHelper.getPlayerTotalAttack(player)) * waterWindEquipMult(player);
-        if (target != null) {
-            ArtDamageHelper.dealMagicDamage(player, target, dmg, false);
-            target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 50, 1, false, true, true));
-            ArtVfxProfiles.burst(level, id("xuanbing_ci"), target.position().add(0.0, 0.9, 0.0), 1.8F, 16);
+        LivingEntity victim = target;
+        if (victim == null) {
+            List<LivingEntity> swept = nearbyEnemiesAlongSegment(level, player, eye, end, 1.4, 1.8);
+            if (!swept.isEmpty()) {
+                victim = swept.get(0);
+            }
         }
-        level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 0.75F, 1.55F);
+        if (victim != null) {
+            ArtDamageHelper.dealMagicDamage(player, victim, dmg, false);
+            victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 50, 1, false, true, true));
+            emitHitConfirm(player);
+            ArtVfxProfiles.burst(level, id("xuanbing_ci"), ArtTargetResolver.getTargetCenter(victim), 1.8F, 16);
+        }
+        level.playSound(null, end.x, end.y, end.z, SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 0.75F, 1.55F);
         return true;
     }
 
@@ -507,17 +538,20 @@ public final class ArtExecutionHandler {
 
     static boolean castXinghuiDan(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        LivingEntity target = raycastLiving(player, 20.0);
+        LivingEntity target = ArtTargetResolver.resolveTargetEntity(player, 20.0, 18.0);
         if (target == null) {
             target = findClosestEnemy(player, 16.0);
         }
-        Vec3 pos = target != null ? target.position() : raycastPoint(player, 18.0);
-        spawnBeam(level, player, id("xinghui_dan"), ArtTier.DAOGONG_MINOR, player.getEyePosition(), pos.add(0.0, 0.9, 0.0));
+        Vec3 pos = target != null ? ArtTargetResolver.getTargetCenter(target)
+                : ArtTargetResolver.resolveGroundTargetPoint(player, 18.0, 4.0, 16.0).add(0.0, 0.9, 0.0);
+        spawnBeam(level, player, id("xinghui_dan"), ArtTier.DAOGONG_MINOR, player.getEyePosition(), pos);
         if (target != null) {
             float dmg = 6.0F + 0.55F * ArtDamageHelper.getPlayerTotalAttack(player);
-            ArtDamageHelper.dealMagicDamage(player, target, dmg, false);
+            if (ArtDamageHelper.dealMagicDamage(player, target, dmg, false)) {
+                emitHitConfirm(player);
+            }
             target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 120, 0, false, false, true));
-            ArtVfxProfiles.burst(level, id("xinghui_dan"), pos.add(0.0, 0.9, 0.0), 1.6F, 14);
+            ArtVfxProfiles.burst(level, id("xinghui_dan"), pos, 1.6F, 14);
         }
         level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.8F, 1.6F);
         return true;
@@ -525,11 +559,11 @@ public final class ArtExecutionHandler {
 
     static boolean castLiuhuoFu(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 16.0);
+        Vec3 pos = targetPointOrLook(player, 16.0, 4.5);
         float dmg = (7.5F + 0.65F * ArtDamageHelper.getPlayerTotalAttack(player)) * fireEquipMult(player);
         ArtVfxProfiles.spawn(level, player, id("liuhuo_fu"), ArtTier.DAOGONG_MINOR, pos, 0.0F);
-        ArtVfxProfiles.burst(level, id("liuhuo_fu"), pos.add(0.0, 0.5, 0.0), 2.8F, 22);
-        for (LivingEntity e : nearbyEnemies(level, player, pos, 2.8)) {
+        ArtVfxProfiles.burst(level, id("liuhuo_fu"), pos.add(0.0, 0.5, 0.0), 3.2F, 22);
+        for (LivingEntity e : nearbyEnemies(level, player, pos, 3.2)) {
             ArtDamageHelper.dealMagicDamage(player, e, dmg, false);
             e.igniteForSeconds(3.0F);
         }
@@ -539,7 +573,9 @@ public final class ArtExecutionHandler {
 
     static boolean castHanwuYin(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = player.position().add(flattenLook(player.getLookAngle()).scale(2.8));
+        ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(player, player.position(), 7.0, 22.0, true);
+        double reach = aim.target() != null ? Mth.clamp(aim.target().distanceTo(player), 1.5, 4.2) : 2.8;
+        Vec3 pos = player.position().add(aim.direction().scale(reach));
         ArtVfxProfiles.spawn(level, player, id("hanwu_yin"), ArtTier.DAOGONG_MINOR, pos, 0.0F);
         ArtVfxProfiles.burst(level, id("hanwu_yin"), pos.add(0.0, 0.8, 0.0), 4.0F, 20);
         float dmg = (5.5F + 0.45F * ArtDamageHelper.getPlayerTotalAttack(player)) * waterWindEquipMult(player);
@@ -582,14 +618,16 @@ public final class ArtExecutionHandler {
 
     static boolean castDikunCi(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 look = flattenLook(player.getLookAngle());
+        Vec3 look = ArtTargetResolver.resolveHorizontalAim(player, 9.5, 20.0);
         Vec3 origin = player.position();
         float dmg = 7.5F + 0.60F * ArtDamageHelper.getPlayerTotalAttack(player);
         Set<UUID> hit = new HashSet<>();
         for (int i = 1; i <= 4; i++) {
-            Vec3 p = origin.add(look.scale(i * 2.1));
+            Vec3 raw = origin.add(look.scale(i * 2.1));
+            double gy = ArtTargetResolver.resolveGroundY(level, raw.x, raw.y + 1.5, raw.z, 6, 3, origin.y);
+            Vec3 p = new Vec3(raw.x, gy, raw.z);
             ArtVfxProfiles.spawnOverride(level, player, id("dikun_ci"), ArtTier.DAOGONG_MINOR, p, 1.4F, 2.2F, 18, 0.0F);
-            for (LivingEntity e : nearbyEnemies(level, player, p, 1.8)) {
+            for (LivingEntity e : nearbyEnemies(level, player, p, 2.1)) {
                 if (hit.add(e.getUUID())) {
                     ArtDamageHelper.dealMagicDamage(player, e, dmg, false);
                     e.setDeltaMovement(e.getDeltaMovement().x, 0.38, e.getDeltaMovement().z);
@@ -602,17 +640,26 @@ public final class ArtExecutionHandler {
     }
 
     static boolean castFeiyeLiu(ServerPlayer player) {
-        ServerLevel level = player.serverLevel();
+        LivingEntity initial = ArtTargetResolver.resolveTargetEntity(player, 15.0, 18.0);
+        if (initial == null) {
+            return noTarget(player);
+        }
+        UUID[] lockRef = new UUID[]{initial.getUUID()};
         float dmg = 2.2F + 0.18F * ArtDamageHelper.getPlayerTotalAttack(player);
-        Vec3 baseLook = player.getLookAngle().normalize();
         ArtCombatEvents.scheduleTask(player, 0, 3, 12, (sl, owner, elapsed) -> {
-            Vec3 start = owner.getEyePosition().add(baseLook.scale(0.8));
-            LivingEntity target = raycastLiving(owner, 14.0);
+            LivingEntity target = lockRef[0] != null && sl.getEntity(lockRef[0]) instanceof LivingEntity le && le.isAlive() ? le : null;
+            if (target == null) {
+                target = ArtTargetResolver.resolveTargetEntity(owner, 15.0, 18.0);
+                lockRef[0] = target != null ? target.getUUID() : null;
+            }
             if (target != null) {
-                ArtDamageHelper.dealMagicDamage(owner, target, dmg, false);
-                ArtVfxProfiles.burst(sl, id("feiye_liu"), target.position().add(0.0, 0.9, 0.0), 1.0F, 6);
+                if (ArtDamageHelper.dealMagicDamage(owner, target, dmg, false)) {
+                    emitHitConfirm(owner);
+                }
+                ArtVfxProfiles.burst(sl, id("feiye_liu"), ArtTargetResolver.getTargetCenter(target), 1.0F, 6);
             } else {
-                ArtVfxProfiles.burst(sl, id("feiye_liu"), start.add(baseLook.scale(4.0)), 1.0F, 5);
+                Vec3 start = owner.getEyePosition().add(owner.getLookAngle().normalize().scale(4.0));
+                ArtVfxProfiles.burst(sl, id("feiye_liu"), start, 1.0F, 5);
             }
             sl.playSound(null, owner.getX(), owner.getY(), owner.getZ(), SoundEvents.AZALEA_LEAVES_HIT, SoundSource.PLAYERS, 0.7F, 1.6F);
             return true;
@@ -629,8 +676,8 @@ public final class ArtExecutionHandler {
         ArtVfxProfiles.spawn(level, player, id("zidian_shan"), ArtTier.DAOGONG_MINOR, origin.add(0.0, 0.9, 0.0), 0.0F);
         float dmg = 6.5F + 0.55F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtCombatEvents.scheduleOnce(player, 10, (sl, owner, elapsed) -> {
-            ArtVfxProfiles.burst(sl, id("zidian_shan"), origin.add(0.0, 0.9, 0.0), 2.8F, 22);
-            for (LivingEntity e : nearbyEnemies(sl, owner, origin, 2.8)) {
+            ArtVfxProfiles.burst(sl, id("zidian_shan"), origin.add(0.0, 0.9, 0.0), 3.2F, 22);
+            for (LivingEntity e : nearbyEnemies(sl, owner, origin, 3.2)) {
                 ArtDamageHelper.dealMagicDamage(owner, e, dmg, true);
                 e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20, 1, false, true, true));
             }
@@ -696,13 +743,16 @@ public final class ArtExecutionHandler {
 
     static boolean castBihaiBo(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 look = flattenLook(player.getLookAngle());
+        ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(player, player.position(), 9.0, 20.0, true);
+        Vec3 look = aim.direction();
         float dmg = (6.5F + 0.55F * ArtDamageHelper.getPlayerTotalAttack(player)) * waterWindEquipMult(player);
         player.clearFire();
         Set<UUID> hit = new HashSet<>();
         for (int i = 1; i <= 4; i++) {
-            Vec3 p = player.position().add(look.scale(i * 2.0));
-            for (LivingEntity e : nearbyEnemies(level, player, p, 2.2)) {
+            Vec3 raw = player.position().add(look.scale(i * 2.0));
+            double gy = ArtTargetResolver.resolveGroundY(level, raw.x, raw.y + 1.5, raw.z, 6, 3, player.getY());
+            Vec3 p = new Vec3(raw.x, gy, raw.z);
+            for (LivingEntity e : nearbyEnemies(level, player, p, 2.4)) {
                 if (hit.add(e.getUUID())) {
                     ArtDamageHelper.dealMagicDamage(player, e, dmg, false);
                     e.clearFire();
@@ -712,7 +762,7 @@ public final class ArtExecutionHandler {
         }
         ArtEffectEntity wave = ArtVfxProfiles.spawn(level, player, id("bihai_bo"), ArtTier.DAOGONG_MINOR,
                 player.position().add(look.scale(1.5)), 0.0F);
-        wave.setYRotDeg(player.getYRot());
+        wave.setYRotDeg(aim.yawDeg());
         ArtVfxProfiles.burst(level, id("bihai_bo"), player.position().add(look.scale(3.0)), 3.2F, 20);
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.PLAYER_SPLASH_HIGH_SPEED, SoundSource.PLAYERS, 0.8F, 1.1F);
         return true;
@@ -728,35 +778,41 @@ public final class ArtExecutionHandler {
 
     static boolean castZhenhunLing(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        LivingEntity target = raycastLiving(player, 14.0);
+        LivingEntity target = ArtTargetResolver.resolveTargetEntity(player, 15.0, 18.0);
         if (target == null) {
-            return false;
+            return noTarget(player);
         }
         float dmg = 6.5F + 0.50F * ArtDamageHelper.getPlayerTotalAttack(player);
-        ArtDamageHelper.dealMagicDamage(player, target, dmg, false);
+        if (ArtDamageHelper.dealMagicDamage(player, target, dmg, false)) {
+            emitHitConfirm(player);
+        }
         applyWeakAtk(target, 80, 0.80F);
         ArtVfxProfiles.spawn(level, player, id("zhenhun_ling"), ArtTier.DAOGONG_MINOR,
-                target.position().add(0.0, target.getBbHeight() * 0.5, 0.0), 0.0F);
-        ArtVfxProfiles.burst(level, id("zhenhun_ling"), target.position().add(0.0, 1.0, 0.0), 2.0F, 14);
+                ArtTargetResolver.getTargetCenter(target), 0.0F);
+        ArtVfxProfiles.burst(level, id("zhenhun_ling"), ArtTargetResolver.getTargetCenter(target), 2.0F, 14);
         level.playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.BELL_RESONATE, SoundSource.PLAYERS, 0.7F, 1.5F);
         return true;
     }
 
     static boolean castQingpingJianqi(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 look = flattenLook(player.getLookAngle());
+        ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(player, player.position(), 8.0, 22.0, true);
+        Vec3 look = aim.direction();
         float dmg = 6.5F + 0.60F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtEffectEntity e = ArtVfxProfiles.spawn(level, player, id("qingping_jianqi"), ArtTier.DAOGONG_MINOR,
                 player.position().add(look.scale(1.6)).add(0.0, 1.0, 0.0), 0.0F);
-        e.setYRotDeg(player.getYRot());
+        e.setYRotDeg(aim.yawDeg());
+        Vec3 segStart = player.position().add(look.scale(1.2)).add(0.0, 1.0, 0.0);
+        Vec3 segEnd = player.position().add(look.scale(7.5)).add(0.0, 1.0, 0.0);
         boolean hitAny = false;
-        for (LivingEntity t : nearbyEnemies(level, player, player.position().add(look.scale(4.5)), 3.2)) {
+        for (LivingEntity t : nearbyEnemiesAlongSegment(level, player, segStart, segEnd, 2.2, 2.5)) {
             if (ArtDamageHelper.dealMagicDamage(player, t, dmg, false)) {
                 hitAny = true;
             }
         }
         if (hitAny) {
             player.heal(1.5F * healBonus(player));
+            emitHitConfirm(player);
         }
         ArtVfxProfiles.burst(level, id("qingping_jianqi"), player.position().add(look.scale(3.0)).add(0.0, 1.0, 0.0), 2.4F, 14);
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.8F, 1.4F);
@@ -765,7 +821,7 @@ public final class ArtExecutionHandler {
 
     static boolean castHuangshaZhang(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 14.0);
+        Vec3 pos = targetPointOrLook(player, 14.0, 4.5);
         ArtVfxProfiles.spawn(level, player, id("huangsha_zhang"), ArtTier.DAOGONG_MINOR, pos, 0.0F);
         ArtCombatEvents.scheduleTask(player, 0, 20, 80, (sl, owner, elapsed) -> {
             for (LivingEntity e : nearbyEnemies(sl, owner, pos, 5.0)) {
@@ -821,14 +877,19 @@ public final class ArtExecutionHandler {
 
     static boolean castJiyiZhan(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 look = flattenLook(player.getLookAngle());
+        Vec3 start = player.position().add(0.0, 1.05, 0.0);
+        ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(player, start, 22.0, 18.0, false);
         float mult = 3.0F * (float) AccessoryLookup.getWeaponArtDamageMultiplier(player, PenglaiArtRegistry.JIYI_ZHAN);
         float dmg = ArtDamageHelper.getPlayerTotalAttack(player) * mult;
+        Vec3 launchPos = start.add(aim.direction().scale(1.2));
         ArtEffectEntity wave = ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.JIYI_ZHAN, ArtTier.SIJI_WEAPON,
-                player.position().add(look.scale(1.2)).add(0.0, 1.0, 0.0), dmg);
-        wave.setVelocityVec(look.scale(0.92));
-        wave.setYRotDeg(player.getYRot());
-        ArtVfxProfiles.burst(level, PenglaiArtRegistry.JIYI_ZHAN, player.position().add(look.scale(2.0)).add(0.0, 1.0, 0.0), 2.5F, 16);
+                launchPos, dmg);
+        wave.setVelocityVec(aim.direction().scale(1.00));
+        wave.setYRotDeg(aim.yawDeg());
+        wave.setXRotDeg(aim.pitchDeg());
+        wave.configureCombatBounds(2.60F, 2.60F);
+        wave.configureHoming(aim.target() != null ? aim.target().getUUID() : null, 7.5F, 9.0F, false);
+        ArtVfxProfiles.burst(level, PenglaiArtRegistry.JIYI_ZHAN, launchPos.add(aim.direction().scale(0.8)), 2.5F, 16);
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 0.95F, 1.25F);
         return true;
     }
@@ -840,24 +901,17 @@ public final class ArtExecutionHandler {
 
     static boolean castLiuyunCi(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 look = flattenLook(player.getLookAngle());
+        Vec3 look = ArtTargetResolver.resolveHorizontalAim(player, 8.0, 20.0);
         Vec3 origin = player.position();
         Vec3 dest = findSafeStep(player, origin, look, 7.0);
         float mult = 2.6F * (float) AccessoryLookup.getWeaponArtDamageMultiplier(player, PenglaiArtRegistry.LIUYUN_CI);
         float dmg = ArtDamageHelper.getPlayerTotalAttack(player) * mult;
         spawnBeam(level, player, PenglaiArtRegistry.LIUYUN_CI, ArtTier.SIJI_WEAPON,
                 origin.add(0.0, 0.9, 0.0), dest.add(0.0, 0.9, 0.0));
-        Set<UUID> hit = new HashSet<>();
-        int steps = Math.max(4, (int) Math.ceil(origin.distanceTo(dest)));
-        for (int i = 0; i <= steps; i++) {
-            Vec3 p = origin.lerp(dest, (double) i / steps);
-            for (LivingEntity e : nearbyEnemies(level, player, p, 1.8)) {
-                if (hit.add(e.getUUID())) {
-                    ArtDamageHelper.dealWeaponArtDamage(player, e, dmg);
-                    ArtDamageHelper.applyBleed(player, e, 60);
-                    disableShieldIfBlocking(e);
-                }
-            }
+        for (LivingEntity e : nearbyEnemiesAlongSegment(level, player, origin, dest, 2.2, 2.5)) {
+            ArtDamageHelper.dealWeaponArtDamage(player, e, dmg);
+            ArtDamageHelper.applyBleed(player, e, 60);
+            disableShieldIfBlocking(e);
         }
         player.teleportTo(dest.x, dest.y, dest.z);
         player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 30, 1, false, true, true));
@@ -895,16 +949,24 @@ public final class ArtExecutionHandler {
 
     static boolean castBadaoYishan(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 look = flattenLook(player.getLookAngle());
         Vec3 origin = player.position();
-        Vec3 dest = findSafeStep(player, origin, look, 5.0);
+        Vec3 dest = resolveSmartDashDest(player, 7.0, 22.0, 5.0, 1.2);
         float baseAtk = ArtDamageHelper.getPlayerTotalAttack(player);
         spawnBeam(level, player, id("badao_yishan"), ArtTier.SIJI_WEAPON, origin.add(0.0, 1.0, 0.0), dest.add(0.0, 1.0, 0.0));
-        player.teleportTo(dest.x, dest.y, dest.z);
-        for (LivingEntity e : nearbyEnemies(level, player, dest, 3.2)) {
-            float mult = e.getHealth() < e.getMaxHealth() * 0.35F ? 2.7F : 2.1F;
-            ArtDamageHelper.dealWeaponArtDamage(player, e, baseAtk * mult);
+        Set<UUID> hit = new HashSet<>();
+        for (LivingEntity e : nearbyEnemiesAlongSegment(level, player, origin, dest, 2.2, 2.5)) {
+            if (hit.add(e.getUUID())) {
+                float mult = e.getHealth() < e.getMaxHealth() * 0.35F ? 2.7F : 2.1F;
+                ArtDamageHelper.dealWeaponArtDamage(player, e, baseAtk * mult);
+            }
         }
+        for (LivingEntity e : nearbyEnemies(level, player, dest, 3.4)) {
+            if (hit.add(e.getUUID())) {
+                float mult = e.getHealth() < e.getMaxHealth() * 0.35F ? 2.7F : 2.1F;
+                ArtDamageHelper.dealWeaponArtDamage(player, e, baseAtk * mult);
+            }
+        }
+        player.teleportTo(dest.x, dest.y, dest.z);
         ArtVfxProfiles.burst(level, id("badao_yishan"), dest.add(0.0, 1.0, 0.0), 3.0F, 18);
         level.playSound(null, dest.x, dest.y, dest.z, SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1.0F, 1.4F);
         return true;
@@ -912,37 +974,36 @@ public final class ArtExecutionHandler {
 
     static boolean castLiehaiQiangmang(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 look = flattenLook(player.getLookAngle());
+        Vec3 look = ArtTargetResolver.resolveHorizontalAim(player, 10.0, 20.0);
         Vec3 origin = player.position();
-        Vec3 tip = origin.add(look.scale(8.5));
+        Vec3 segStart = origin.add(look.scale(0.5)).add(0.0, 1.0, 0.0);
+        Vec3 tip = origin.add(look.scale(9.5)).add(0.0, 1.0, 0.0);
         float dmg = ArtDamageHelper.getPlayerTotalAttack(player) * 2.75F;
-        spawnBeam(level, player, id("liehai_qiangmang"), ArtTier.SIJI_WEAPON, origin.add(0.0, 1.0, 0.0), tip.add(0.0, 1.0, 0.0));
-        Set<UUID> hit = new HashSet<>();
-        for (int i = 1; i <= 5; i++) {
-            Vec3 p = origin.add(look.scale(i * 1.8));
-            for (LivingEntity e : nearbyEnemies(level, player, p, 1.9)) {
-                if (hit.add(e.getUUID())) {
-                    ArtDamageHelper.dealWeaponArtDamage(player, e, dmg);
-                    Vec3 pull = tip.subtract(e.position()).normalize().scale(0.6);
-                    e.setDeltaMovement(pull.x, 0.2, pull.z);
-                    e.hurtMarked = true;
-                }
+        spawnBeam(level, player, id("liehai_qiangmang"), ArtTier.SIJI_WEAPON, origin.add(0.0, 1.0, 0.0), tip);
+        for (LivingEntity e : nearbyEnemiesAlongSegment(level, player, segStart, tip, 2.1, 2.5)) {
+            ArtDamageHelper.dealWeaponArtDamage(player, e, dmg);
+            if (ArtTargetResolver.isSoftLockable(ArtTargetResolver.classifyTarget(player, e))) {
+                Vec3 delta = tip.subtract(e.position());
+                Vec3 pull = delta.lengthSqr() < 1.0E-4 ? look : delta.normalize();
+                e.setDeltaMovement(pull.x * 0.6, 0.2, pull.z * 0.6);
+                e.hurtMarked = true;
             }
         }
-        ArtVfxProfiles.burst(level, id("liehai_qiangmang"), tip.add(0.0, 1.0, 0.0), 2.8F, 18);
+        ArtVfxProfiles.burst(level, id("liehai_qiangmang"), tip, 2.8F, 18);
         level.playSound(null, tip.x, tip.y, tip.z, SoundEvents.TRIDENT_HIT, SoundSource.PLAYERS, 0.9F, 1.2F);
         return true;
     }
 
     static boolean castHengsaoQianjun(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 look = flattenLook(player.getLookAngle());
+        Vec3 look = ArtTargetResolver.resolveHorizontalAim(player, 5.0, 24.0);
         float dmg = ArtDamageHelper.getPlayerTotalAttack(player) * 2.90F;
         ArtVfxProfiles.spawn(level, player, id("hengsao_qianjun"), ArtTier.SIJI_WEAPON, player.position().add(0.0, 0.8, 0.0), 0.0F);
         ArtVfxProfiles.burst(level, id("hengsao_qianjun"), player.position().add(0.0, 0.8, 0.0), 4.5F, 24);
         for (LivingEntity e : nearbyEnemies(level, player, player.position(), 4.5)) {
+            double distSq = e.distanceToSqr(player);
             Vec3 to = flattenLook(e.position().subtract(player.position()));
-            if (to.dot(look) > -0.707) {
+            if (distSq <= 1.8 * 1.8 || to.dot(look) > -0.707) {
                 ArtDamageHelper.dealWeaponArtDamage(player, e, dmg);
                 pushFrom(e, player.position(), 1.15, 0.30);
             }
@@ -954,12 +1015,14 @@ public final class ArtExecutionHandler {
     static boolean castLiuguangHuanjian(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         float perHit = ArtDamageHelper.getPlayerTotalAttack(player) * 0.85F;
-        Vec3 look = flattenLook(player.getLookAngle());
-        ArtVfxProfiles.spawn(level, player, id("liuguang_huanjian"), ArtTier.SIJI_WEAPON, player.position().add(look.scale(2.5)).add(0.0, 1.0, 0.0), 0.0F);
+        Vec3 initLook = ArtTargetResolver.resolveHorizontalAim(player, 5.5, 24.0);
+        ArtVfxProfiles.spawn(level, player, id("liuguang_huanjian"), ArtTier.SIJI_WEAPON, player.position().add(initLook.scale(2.5)).add(0.0, 1.0, 0.0), 0.0F);
         ArtCombatEvents.scheduleTask(player, 0, 4, 16, (sl, owner, elapsed) -> {
-            Vec3 center = owner.position().add(flattenLook(owner.getLookAngle()).scale(2.8));
+            ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(owner, owner.position(), 5.5, 24.0, true);
+            double reach = aim.target() != null ? Mth.clamp(aim.target().distanceTo(owner), 1.5, 3.6) : 2.8;
+            Vec3 center = owner.position().add(aim.direction().scale(reach));
             boolean hit = false;
-            for (LivingEntity e : nearbyEnemies(sl, owner, center, 2.8)) {
+            for (LivingEntity e : nearbyEnemies(sl, owner, center, 3.0)) {
                 if (ArtDamageHelper.dealWeaponArtDamage(owner, e, perHit)) {
                     hit = true;
                 }
@@ -976,12 +1039,12 @@ public final class ArtExecutionHandler {
 
     static boolean castPoyunJianyu(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 18.0);
+        Vec3 pos = targetPointOrLook(player, 18.0, 5.0);
         float waveDmg = ArtDamageHelper.getPlayerTotalAttack(player) * 0.80F;
         ArtVfxProfiles.spawn(level, player, id("poyun_jianyu"), ArtTier.SIJI_WEAPON, pos, 0.0F);
         ArtCombatEvents.scheduleTask(player, 4, 8, 28, (sl, owner, elapsed) -> {
-            ArtVfxProfiles.burst(sl, id("poyun_jianyu"), pos.add(0.0, 1.0, 0.0), 4.0F, 18);
-            for (LivingEntity e : nearbyEnemies(sl, owner, pos, 4.0)) {
+            ArtVfxProfiles.burst(sl, id("poyun_jianyu"), pos.add(0.0, 1.0, 0.0), 4.5F, 18);
+            for (LivingEntity e : nearbyEnemies(sl, owner, pos, 4.5)) {
                 ArtDamageHelper.dealWeaponArtDamage(owner, e, waveDmg);
             }
             sl.playSound(null, pos.x, pos.y, pos.z, SoundEvents.ARROW_HIT, SoundSource.PLAYERS, 0.8F, 1.2F);
@@ -992,13 +1055,28 @@ public final class ArtExecutionHandler {
 
     static boolean castGuangriChuanyun(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        LivingEntity target = raycastLiving(player, 24.0);
-        Vec3 end = target != null ? target.position().add(0.0, target.getBbHeight() * 0.5, 0.0) : raycastPoint(player, 24.0);
-        spawnBeam(level, player, id("guangri_chuanyun"), ArtTier.SIJI_WEAPON, player.getEyePosition(), end);
+        Vec3 eye = player.getEyePosition();
+        LivingEntity target = ArtTargetResolver.resolveTargetEntity(player, 24.0, 14.0);
+        Vec3 end = target != null
+                ? ArtTargetResolver.getTargetCenter(target)
+                : eye.add(player.getLookAngle().normalize().scale(24.0));
+        spawnBeam(level, player, id("guangri_chuanyun"), ArtTier.SIJI_WEAPON, eye, end);
+        float baseDmg = ArtDamageHelper.getPlayerTotalAttack(player) * 3.80F;
         if (target != null) {
-            float dmg = ArtDamageHelper.getPlayerTotalAttack(player) * 3.80F * pierceCompensation(target, 0.40F);
-            ArtDamageHelper.dealWeaponArtDamage(player, target, dmg);
+            ArtDamageHelper.dealWeaponArtDamage(player, target, baseDmg * pierceCompensation(target, 0.40F));
+            emitHitConfirm(player);
             ArtVfxProfiles.burst(level, id("guangri_chuanyun"), end, 2.5F, 24);
+        } else {
+            List<LivingEntity> swept = nearbyEnemiesAlongSegment(level, player, eye, end, 1.5, 2.0);
+            for (int i = 0; i < swept.size(); i++) {
+                LivingEntity victim = swept.get(i);
+                float mult = i == 0 ? 1.0F : 0.70F;
+                ArtDamageHelper.dealWeaponArtDamage(player, victim, baseDmg * mult * pierceCompensation(victim, 0.40F));
+                ArtVfxProfiles.burst(level, id("guangri_chuanyun"), ArtTargetResolver.getTargetCenter(victim), 2.2F, 18);
+            }
+            if (!swept.isEmpty()) {
+                emitHitConfirm(player);
+            }
         }
         level.playSound(null, end.x, end.y, end.z, SoundEvents.CROSSBOW_SHOOT, SoundSource.PLAYERS, 1.0F, 1.4F);
         return true;
@@ -1006,14 +1084,15 @@ public final class ArtExecutionHandler {
 
     static boolean castShuanglingShanwu(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 baseLook = flattenLook(player.getLookAngle());
+        Vec3 baseLook = ArtTargetResolver.resolveHorizontalAim(player, 7.0, 22.0);
         float perPlume = ArtDamageHelper.getPlayerTotalAttack(player) * 0.48F * waterWindEquipMult(player);
         ArtVfxProfiles.spawn(level, player, id("shuangling_shanwu"), ArtTier.SIJI_WEAPON,
                 player.position().add(baseLook.scale(2.5)).add(0.0, 1.0, 0.0), 0.0F);
         for (int i = -2; i <= 2; i++) {
             Vec3 dir = baseLook.yRot(i * 15.0F * Mth.DEG_TO_RAD);
-            Vec3 p = player.position().add(dir.scale(3.5));
-            for (LivingEntity e : nearbyEnemies(level, player, p, 2.2)) {
+            Vec3 segStart = player.position().add(dir.scale(1.0)).add(0.0, 1.0, 0.0);
+            Vec3 segEnd = player.position().add(dir.scale(6.5)).add(0.0, 1.0, 0.0);
+            for (LivingEntity e : nearbyEnemiesAlongSegment(level, player, segStart, segEnd, 1.3, 2.2)) {
                 ArtDamageHelper.dealWeaponArtDamage(player, e, perPlume);
                 e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 1, false, true, true));
             }
@@ -1047,12 +1126,14 @@ public final class ArtExecutionHandler {
 
     static boolean castQingmuPanlong(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = player.position().add(flattenLook(player.getLookAngle()).scale(2.6));
+        ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(player, player.position(), 6.0, 24.0, true);
+        double reach = aim.target() != null ? Mth.clamp(aim.target().distanceTo(player), 1.5, 3.6) : 2.6;
+        Vec3 pos = player.position().add(aim.direction().scale(reach));
         float dmg = ArtDamageHelper.getPlayerTotalAttack(player) * 2.30F;
         PenglaiArtEntities.getState(player).grantShield(6, 120);
         ArtVfxProfiles.spawn(level, player, id("qingmu_panlong"), ArtTier.SIJI_WEAPON, pos, 0.0F);
-        ArtVfxProfiles.burst(level, id("qingmu_panlong"), pos, 3.5F, 20);
-        for (LivingEntity e : nearbyEnemies(level, player, pos, 3.5)) {
+        ArtVfxProfiles.burst(level, id("qingmu_panlong"), pos, 3.6F, 20);
+        for (LivingEntity e : nearbyEnemies(level, player, pos, 3.6)) {
             ArtDamageHelper.dealWeaponArtDamage(player, e, dmg);
             ArtDamageHelper.applyStun(e, 36, 18, 160);
         }
@@ -1062,9 +1143,11 @@ public final class ArtExecutionHandler {
 
     static boolean castShiziDuankong(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 look = flattenLook(player.getLookAngle());
+        ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(player, player.position(), 8.5, 22.0, true);
+        Vec3 look = aim.direction();
         Vec3 right = new Vec3(-look.z, 0.0, look.x);
-        Vec3 center = player.position().add(look.scale(4.5));
+        double reach = aim.target() != null ? Mth.clamp(aim.target().distanceTo(player), 2.0, 6.5) : 4.5;
+        Vec3 center = player.position().add(look.scale(reach));
         float single = ArtDamageHelper.getPlayerTotalAttack(player) * 1.90F;
         float bonus = ArtDamageHelper.getPlayerTotalAttack(player) * 1.40F;
         ArtVfxProfiles.spawn(level, player, id("shizi_duankong"), ArtTier.SIJI_WEAPON, center.add(0.0, 1.0, 0.0), 0.0F);
@@ -1086,18 +1169,13 @@ public final class ArtExecutionHandler {
     static boolean castBenleiTujin(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         Vec3 origin = player.position();
-        Vec3 dest = findSafeStep(player, origin, flattenLook(player.getLookAngle()), 8.0);
+        Vec3 dir = ArtTargetResolver.resolveHorizontalAim(player, 9.0, 20.0);
+        Vec3 dest = findSafeStep(player, origin, dir, 8.0);
         float dmg = ArtDamageHelper.getPlayerTotalAttack(player) * 2.00F;
         spawnBeam(level, player, id("benlei_tujin"), ArtTier.SIJI_WEAPON, origin.add(0.0, 0.9, 0.0), dest.add(0.0, 0.9, 0.0));
-        Set<UUID> hit = new HashSet<>();
-        for (int i = 0; i <= 6; i++) {
-            Vec3 p = origin.lerp(dest, i / 6.0);
-            for (LivingEntity e : nearbyEnemies(level, player, p, 1.8)) {
-                if (hit.add(e.getUUID())) {
-                    ArtDamageHelper.dealWeaponArtDamage(player, e, dmg);
-                    ArtDamageHelper.applyStun(e, 20, 10, 140);
-                }
-            }
+        for (LivingEntity e : nearbyEnemiesAlongSegment(level, player, origin, dest, 2.2, 2.5)) {
+            ArtDamageHelper.dealWeaponArtDamage(player, e, dmg);
+            ArtDamageHelper.applyStun(e, 20, 10, 140);
         }
         player.teleportTo(dest.x, dest.y, dest.z);
         player.resetAttackStrengthTicker();
@@ -1107,11 +1185,13 @@ public final class ArtExecutionHandler {
 
     static boolean castChiyanLiezhan(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = player.position().add(flattenLook(player.getLookAngle()).scale(2.8));
+        ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(player, player.position(), 6.5, 24.0, true);
+        double reach = aim.target() != null ? Mth.clamp(aim.target().distanceTo(player), 1.5, 3.8) : 2.8;
+        Vec3 pos = player.position().add(aim.direction().scale(reach));
         float dmg = (ArtDamageHelper.getPlayerTotalAttack(player) * 2.70F + 6.0F) * fireEquipMult(player);
         ArtVfxProfiles.spawn(level, player, id("chiyan_liezhan"), ArtTier.SIJI_WEAPON, pos, 0.0F);
-        ArtVfxProfiles.burst(level, id("chiyan_liezhan"), pos.add(0.0, 0.5, 0.0), 3.4F, 22);
-        for (LivingEntity e : nearbyEnemies(level, player, pos, 3.4)) {
+        ArtVfxProfiles.burst(level, id("chiyan_liezhan"), pos.add(0.0, 0.5, 0.0), 3.5F, 22);
+        for (LivingEntity e : nearbyEnemies(level, player, pos, 3.5)) {
             ArtDamageHelper.dealWeaponArtDamage(player, e, dmg);
             e.igniteForSeconds(5.0F);
         }
@@ -1121,11 +1201,13 @@ public final class ArtExecutionHandler {
 
     static boolean castHanbingPoyue(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = player.position().add(flattenLook(player.getLookAngle()).scale(2.6));
+        ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(player, player.position(), 6.5, 24.0, true);
+        double reach = aim.target() != null ? Mth.clamp(aim.target().distanceTo(player), 1.5, 3.8) : 2.6;
+        Vec3 pos = player.position().add(aim.direction().scale(reach));
         float base = ArtDamageHelper.getPlayerTotalAttack(player);
         ArtVfxProfiles.spawn(level, player, id("hanbing_poyue"), ArtTier.SIJI_WEAPON, pos, 0.0F);
-        ArtVfxProfiles.burst(level, id("hanbing_poyue"), pos.add(0.0, 0.6, 0.0), 3.6F, 24);
-        for (LivingEntity e : nearbyEnemies(level, player, pos, 3.6)) {
+        ArtVfxProfiles.burst(level, id("hanbing_poyue"), pos.add(0.0, 0.6, 0.0), 3.8F, 24);
+        for (LivingEntity e : nearbyEnemies(level, player, pos, 3.8)) {
             boolean chilled = e.hasEffect(MobEffects.MOVEMENT_SLOWDOWN) || e.isInPowderSnow;
             ArtDamageHelper.dealWeaponArtDamage(player, e, base * (chilled ? 4.0F : 3.2F));
             e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 1, false, true, true));
@@ -1152,11 +1234,13 @@ public final class ArtExecutionHandler {
 
     static boolean castPojiaZhongji(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = player.position().add(flattenLook(player.getLookAngle()).scale(2.2));
+        ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(player, player.position(), 5.5, 26.0, true);
+        double reach = aim.target() != null ? Mth.clamp(aim.target().distanceTo(player), 1.4, 3.2) : 2.2;
+        Vec3 pos = player.position().add(aim.direction().scale(reach));
         float dmg = ArtDamageHelper.getPlayerTotalAttack(player) * 2.40F;
         ArtVfxProfiles.spawn(level, player, id("pojia_zhongji"), ArtTier.SIJI_WEAPON, pos, 0.0F);
-        ArtVfxProfiles.burst(level, id("pojia_zhongji"), pos.add(0.0, 0.8, 0.0), 2.8F, 18);
-        for (LivingEntity e : nearbyEnemies(level, player, pos, 2.8)) {
+        ArtVfxProfiles.burst(level, id("pojia_zhongji"), pos.add(0.0, 0.8, 0.0), 3.1F, 18);
+        for (LivingEntity e : nearbyEnemies(level, player, pos, 3.1)) {
             disableShieldIfBlocking(e);
             ArtDamageHelper.dealWeaponArtDamage(player, e, dmg);
             ArtDamageHelper.applyArmorBreak(e, 160, 0.45);
@@ -1168,12 +1252,12 @@ public final class ArtExecutionHandler {
     static boolean castFeixingDuoyue(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         Vec3 origin = player.position();
-        Vec3 dest = findSafeStep(player, origin, flattenLook(player.getLookAngle()), 5.0);
+        Vec3 dest = resolveSmartDashDest(player, 7.0, 22.0, 5.0, -1.0);
         float dmg = ArtDamageHelper.getPlayerTotalAttack(player) * 1.65F;
         long expire = level.getGameTime() + 40L;
         spawnBeam(level, player, id("feixing_duoyue"), ArtTier.SIJI_WEAPON, origin.add(0.0, 0.9, 0.0), dest.add(0.0, 0.9, 0.0));
         player.teleportTo(dest.x, dest.y, dest.z);
-        for (LivingEntity e : nearbyEnemies(level, player, dest, 2.8)) {
+        for (LivingEntity e : nearbyEnemies(level, player, dest, 3.2)) {
             e.getPersistentData().putLong(ArtCombatEvents.TAG_FEIXING_MARK_UNTIL, expire);
             e.getPersistentData().putUUID(ArtCombatEvents.TAG_FEIXING_OWNER, player.getUUID());
             ArtDamageHelper.dealWeaponArtDamage(player, e, dmg);
@@ -1185,19 +1269,14 @@ public final class ArtExecutionHandler {
     static boolean castZhenlongPozhen(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         Vec3 origin = player.position();
-        Vec3 dest = findSafeStep(player, origin, flattenLook(player.getLookAngle()), 9.0);
+        Vec3 dir = ArtTargetResolver.resolveHorizontalAim(player, 10.5, 20.0);
+        Vec3 dest = findSafeStep(player, origin, dir, 9.0);
         float dmg = ArtDamageHelper.getPlayerTotalAttack(player) * 4.10F;
         PenglaiArtEntities.getState(player).setGuardParryTicks(16);
         spawnBeam(level, player, id("zhenlong_pozhen"), ArtTier.SIJI_WEAPON, origin.add(0.0, 1.0, 0.0), dest.add(0.0, 1.0, 0.0));
-        Set<UUID> hit = new HashSet<>();
-        for (int i = 0; i <= 7; i++) {
-            Vec3 p = origin.lerp(dest, i / 7.0);
-            for (LivingEntity e : nearbyEnemies(level, player, p, 2.2)) {
-                if (hit.add(e.getUUID())) {
-                    ArtDamageHelper.dealWeaponArtDamage(player, e, dmg);
-                    pushAlong(e, flattenLook(player.getLookAngle()), 0.75, 0.3);
-                }
-            }
+        for (LivingEntity e : nearbyEnemiesAlongSegment(level, player, origin, dest, 2.6, 2.8)) {
+            ArtDamageHelper.dealWeaponArtDamage(player, e, dmg);
+            pushAlong(e, dir, 0.75, 0.3);
         }
         player.teleportTo(dest.x, dest.y, dest.z);
         ArtVfxProfiles.burst(level, id("zhenlong_pozhen"), dest.add(0.0, 1.0, 0.0), 3.6F, 26);
@@ -1207,12 +1286,14 @@ public final class ArtExecutionHandler {
 
     static boolean castBianDuanhun(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = player.position().add(flattenLook(player.getLookAngle()).scale(2.8));
+        ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(player, player.position(), 6.5, 24.0, true);
+        double reach = aim.target() != null ? Mth.clamp(aim.target().distanceTo(player), 1.5, 3.6) : 2.8;
+        Vec3 pos = player.position().add(aim.direction().scale(reach));
         float dmg = ArtDamageHelper.getPlayerTotalAttack(player) * 2.90F;
         ArtVfxProfiles.spawn(level, player, id("bian_duanhun"), ArtTier.SIJI_WEAPON, pos.add(0.0, 0.9, 0.0), 0.0F);
-        ArtVfxProfiles.burst(level, id("bian_duanhun"), pos.add(0.0, 0.9, 0.0), 3.0F, 20);
+        ArtVfxProfiles.burst(level, id("bian_duanhun"), pos.add(0.0, 0.9, 0.0), 3.2F, 20);
         boolean hit = false;
-        for (LivingEntity e : nearbyEnemies(level, player, pos, 3.0)) {
+        for (LivingEntity e : nearbyEnemies(level, player, pos, 3.2)) {
             if (ArtDamageHelper.dealWeaponArtDamage(player, e, dmg)) {
                 hit = true;
                 e.getPersistentData().putLong(ArtCombatEvents.TAG_HEAL_CUT_UNTIL, level.getGameTime() + 120L);
@@ -1227,30 +1308,20 @@ public final class ArtExecutionHandler {
 
     static boolean castJinlunXuanzhan(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 look = flattenLook(player.getLookAngle());
-        Vec3 outPos = player.position().add(look.scale(10.0));
+        Vec3 look = ArtTargetResolver.resolveHorizontalAim(player, 11.0, 20.0);
+        Vec3 start = player.position().add(0.0, 1.0, 0.0);
+        Vec3 outPos = player.position().add(look.scale(10.0)).add(0.0, 1.0, 0.0);
         float legDmg = ArtDamageHelper.getPlayerTotalAttack(player) * 1.35F;
         ArtVfxProfiles.spawn(level, player, id("jinlun_xuanzhan"), ArtTier.SIJI_WEAPON, player.position().add(look.scale(2.0)).add(0.0, 1.0, 0.0), 0.0F);
-        Set<UUID> hitOut = new HashSet<>();
-        for (int i = 1; i <= 5; i++) {
-            Vec3 p = player.position().add(look.scale(i * 2.0));
-            for (LivingEntity e : nearbyEnemies(level, player, p, 2.0)) {
-                if (hitOut.add(e.getUUID())) {
-                    ArtDamageHelper.dealWeaponArtDamage(player, e, legDmg);
-                }
-            }
+        for (LivingEntity e : nearbyEnemiesAlongSegment(level, player, start, outPos, 2.2, 2.5)) {
+            ArtDamageHelper.dealWeaponArtDamage(player, e, legDmg);
         }
         ArtCombatEvents.scheduleOnce(player, 14, (sl, owner, elapsed) -> {
-            Set<UUID> hitBack = new HashSet<>();
-            for (int i = 0; i <= 5; i++) {
-                Vec3 p = outPos.lerp(owner.position(), i / 5.0);
-                for (LivingEntity e : nearbyEnemies(sl, owner, p, 2.0)) {
-                    if (hitBack.add(e.getUUID())) {
-                        ArtDamageHelper.dealWeaponArtDamage(owner, e, legDmg);
-                    }
-                }
+            Vec3 retEnd = owner.position().add(0.0, 1.0, 0.0);
+            for (LivingEntity e : nearbyEnemiesAlongSegment(sl, owner, outPos, retEnd, 2.2, 2.5)) {
+                ArtDamageHelper.dealWeaponArtDamage(owner, e, legDmg);
             }
-            ArtVfxProfiles.burst(sl, id("jinlun_xuanzhan"), owner.position().add(0.0, 1.0, 0.0), 2.4F, 14);
+            ArtVfxProfiles.burst(sl, id("jinlun_xuanzhan"), retEnd, 2.4F, 14);
             return false;
         });
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.TRIDENT_THROW.value(), SoundSource.PLAYERS, 0.85F, 1.3F);
@@ -1259,7 +1330,8 @@ public final class ArtExecutionHandler {
 
     static boolean castTianwaiFeixian(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 dest = targetPointOrLook(player, 14.0);
+        Vec3 desired = targetPointOrLook(player, 14.0, 5.0);
+        Vec3 dest = ArtTargetResolver.findSafeLandingPos(level, desired, player);
         float dmg = ArtDamageHelper.getPlayerTotalAttack(player) * 4.30F;
         spawnBeam(level, player, id("tianwai_feixian"), ArtTier.SIJI_WEAPON, dest.add(0.0, 10.0, 0.0), dest);
         player.teleportTo(dest.x, dest.y, dest.z);
@@ -1273,21 +1345,22 @@ public final class ArtExecutionHandler {
     }
 
     static boolean castKuangfengJuexi(ServerPlayer player) {
-        ServerLevel level = player.serverLevel();
-        LivingEntity target = raycastLiving(player, 8.0);
+        LivingEntity target = ArtTargetResolver.resolveTargetEntity(player, 9.0, 22.0);
         if (target == null) {
-            target = findClosestEnemy(player, 6.0);
+            target = findClosestEnemy(player, 7.0);
         }
         if (target == null) {
-            return false;
+            return noTarget(player);
         }
         UUID targetId = target.getUUID();
         float perHit = ArtDamageHelper.getPlayerTotalAttack(player) * 0.65F;
         PenglaiArtEntities.getState(player).setPhasingTicks(22);
         ArtCombatEvents.scheduleTask(player, 0, 3, 18, (sl, owner, elapsed) -> {
             if (sl.getEntity(targetId) instanceof LivingEntity t && t.isAlive()) {
-                ArtDamageHelper.dealWeaponArtDamage(owner, t, perHit);
-                ArtVfxProfiles.burst(sl, id("kuangfeng_juexi"), t.position().add(0.0, 1.0, 0.0), 1.6F, 10);
+                if (ArtDamageHelper.dealWeaponArtDamage(owner, t, perHit)) {
+                    emitHitConfirm(owner);
+                }
+                ArtVfxProfiles.burst(sl, id("kuangfeng_juexi"), ArtTargetResolver.getTargetCenter(t), 1.6F, 10);
                 sl.playSound(null, t.getX(), t.getY(), t.getZ(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.6F, 1.7F);
                 return true;
             }
@@ -1297,14 +1370,15 @@ public final class ArtExecutionHandler {
     }
 
     static boolean castBawangXiezhen(ServerPlayer player) {
-        ServerLevel level = player.serverLevel();
         player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 8, 1, false, false, false));
         ArtCombatEvents.scheduleOnce(player, 8, (sl, owner, elapsed) -> {
-            Vec3 pos = owner.position().add(flattenLook(owner.getLookAngle()).scale(2.8));
+            ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(owner, owner.position(), 6.5, 26.0, true);
+            double reach = aim.target() != null ? Mth.clamp(aim.target().distanceTo(owner), 1.5, 3.6) : 2.8;
+            Vec3 pos = owner.position().add(aim.direction().scale(reach));
             float dmg = ArtDamageHelper.getPlayerTotalAttack(owner) * 4.50F;
             ArtVfxProfiles.spawn(sl, owner, id("bawang_xiezhen"), ArtTier.SIJI_WEAPON, pos, 0.0F);
-            ArtVfxProfiles.burst(sl, id("bawang_xiezhen"), pos.add(0.0, 0.5, 0.0), 3.6F, 26);
-            for (LivingEntity e : nearbyEnemies(sl, owner, pos, 3.6)) {
+            ArtVfxProfiles.burst(sl, id("bawang_xiezhen"), pos.add(0.0, 0.5, 0.0), 3.8F, 26);
+            for (LivingEntity e : nearbyEnemies(sl, owner, pos, 3.8)) {
                 disableShieldIfBlocking(e);
                 ArtDamageHelper.dealWeaponArtDamage(owner, e, dmg);
                 e.getPersistentData().putLong(ArtCombatEvents.TAG_PHYS_VULN_UNTIL, sl.getGameTime() + 100L);
@@ -1317,16 +1391,24 @@ public final class ArtExecutionHandler {
 
     static boolean castXingluoSanlian(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 baseLook = flattenLook(player.getLookAngle());
+        Vec3 eye = player.getEyePosition();
+        ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(player, eye, 12.0, 18.0, false);
         float perBolt = ArtDamageHelper.getPlayerTotalAttack(player) * 0.80F;
+        boolean anyHit = false;
         for (int i = -1; i <= 1; i++) {
-            Vec3 dir = baseLook.yRot(i * 12.0F * Mth.DEG_TO_RAD);
-            Vec3 end = player.position().add(dir.scale(10.0)).add(0.0, 1.0, 0.0);
-            spawnBeam(level, player, id("xingluo_sanlian"), ArtTier.SIJI_WEAPON, player.getEyePosition(), end);
-            for (LivingEntity e : nearbyEnemies(level, player, player.position().add(dir.scale(4.0)), 2.2)) {
-                ArtDamageHelper.dealWeaponArtDamage(player, e, perBolt);
+            Vec3 dir = aim.direction().yRot(i * 10.0F * Mth.DEG_TO_RAD);
+            Vec3 segStart = eye.add(dir.scale(0.5));
+            Vec3 segEnd = eye.add(dir.scale(10.5));
+            spawnBeam(level, player, id("xingluo_sanlian"), ArtTier.SIJI_WEAPON, eye, segEnd);
+            for (LivingEntity e : nearbyEnemiesAlongSegment(level, player, segStart, segEnd, 1.15, 2.0)) {
+                if (ArtDamageHelper.dealWeaponArtDamage(player, e, perBolt)) {
+                    anyHit = true;
+                }
                 pushAlong(e, dir, 0.35, 0.12);
             }
+        }
+        if (anyHit) {
+            emitHitConfirm(player);
         }
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ARROW_SHOOT, SoundSource.PLAYERS, 0.9F, 1.4F);
         return true;
@@ -1334,15 +1416,22 @@ public final class ArtExecutionHandler {
 
     static boolean castWanrenGuizong(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 targetPos = targetPointOrLook(player, 18.0);
+        LivingEntity locked = ArtTargetResolver.resolveTargetEntity(player, 18.0, 16.0);
+        Vec3 initialPos = locked != null ? locked.position() : targetPointOrLook(player, 18.0, 5.0);
+        UUID lockedId = locked != null ? locked.getUUID() : null;
+        Vec3[] lastPosRef = new Vec3[]{initialPos};
         float perBlade = ArtDamageHelper.getPlayerTotalAttack(player) * 0.575F;
-        ArtVfxProfiles.spawn(level, player, id("wanren_guizong"), ArtTier.SIJI_WEAPON, targetPos, 0.0F);
+        ArtVfxProfiles.spawn(level, player, id("wanren_guizong"), ArtTier.SIJI_WEAPON, initialPos, 0.0F);
         ArtCombatEvents.scheduleTask(player, 2, 3, 26, (sl, owner, elapsed) -> {
-            ArtVfxProfiles.burst(sl, id("wanren_guizong"), targetPos.add(0.0, 1.0, 0.0), 3.6F, 12);
-            for (LivingEntity e : nearbyEnemies(sl, owner, targetPos, 3.8)) {
+            if (lockedId != null && sl.getEntity(lockedId) instanceof LivingEntity le && le.isAlive()) {
+                lastPosRef[0] = le.position();
+            }
+            Vec3 p = lastPosRef[0];
+            ArtVfxProfiles.burst(sl, id("wanren_guizong"), p.add(0.0, 1.0, 0.0), 3.6F, 12);
+            for (LivingEntity e : nearbyEnemies(sl, owner, p, 3.8)) {
                 ArtDamageHelper.dealWeaponArtDamage(owner, e, perBlade);
             }
-            sl.playSound(null, targetPos.x, targetPos.y, targetPos.z, SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 0.65F, 1.5F);
+            sl.playSound(null, p.x, p.y, p.z, SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 0.65F, 1.5F);
             return true;
         });
         return true;
@@ -1355,9 +1444,10 @@ public final class ArtExecutionHandler {
     static boolean castDouzhanShengfa(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         PenglaiArtEntities.getState(player).setDouzhanTicks(200);
-        Vec3 pos = player.position().add(flattenLook(player.getLookAngle()).scale(6.0));
+        Vec3 pos = ArtTargetResolver.resolveGroundTargetPoint(player, 10.0, 4.5, 20.0);
         float dmg = 18.0F + 1.80F * ArtDamageHelper.getPlayerTotalAttack(player);
-        ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.DOUZHAN_SHENGFA, ArtTier.HUALONG_HIGH, pos, dmg);
+        ArtEffectEntity fx = ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.DOUZHAN_SHENGFA, ArtTier.HUALONG_HIGH, pos, dmg);
+        fx.configureCombatBounds(5.50F, 4.50F);
         ArtVfxProfiles.burst(level, PenglaiArtRegistry.DOUZHAN_SHENGFA, pos.add(0.0, 0.5, 0.0), 4.0F, 26);
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BELL_BLOCK, SoundSource.PLAYERS, 0.9F, 0.9F);
         return true;
@@ -1365,9 +1455,10 @@ public final class ArtExecutionHandler {
 
     static boolean castLiangyiSwordArray(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = raycastPoint(player, 18.0);
+        Vec3 pos = ArtTargetResolver.resolveGroundTargetPoint(player, 18.0, 5.5, 16.0);
         float dmg = 4.0F + 0.45F * ArtDamageHelper.getPlayerTotalAttack(player);
-        ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.LIANGYI_SWORD_ARRAY, ArtTier.HUALONG_HIGH, pos, dmg);
+        ArtEffectEntity fx = ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.LIANGYI_SWORD_ARRAY, ArtTier.HUALONG_HIGH, pos, dmg);
+        fx.configureCombatBounds(8.50F, 5.00F);
         ArtVfxProfiles.burst(level, PenglaiArtRegistry.LIANGYI_SWORD_ARRAY, pos, 6.0F, 26);
         level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.PLAYERS, 0.9F, 0.85F);
         return true;
@@ -1375,10 +1466,11 @@ public final class ArtExecutionHandler {
 
     static boolean castQiutianFinger(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        LivingEntity target = raycastLiving(player, 20.0);
-        Vec3 pos = target != null ? target.position() : raycastPoint(player, 20.0);
+        LivingEntity target = ArtTargetResolver.resolveTargetEntity(player, 20.0, 16.0);
+        Vec3 pos = target != null ? target.position() : ArtTargetResolver.resolveGroundTargetPoint(player, 20.0, 5.0, 16.0);
         float dmg = 22.0F + 2.10F * ArtDamageHelper.getPlayerTotalAttack(player);
-        ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.QIUTIAN_FINGER, ArtTier.HUALONG_HIGH, pos, dmg);
+        ArtEffectEntity fx = ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.QIUTIAN_FINGER, ArtTier.HUALONG_HIGH, pos, dmg);
+        fx.configureCombatBounds(5.50F, 6.00F);
         ArtVfxProfiles.burst(level, PenglaiArtRegistry.QIUTIAN_FINGER, pos.add(0.0, 1.0, 0.0), 3.8F, 28);
         level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.WARDEN_SONIC_CHARGE, SoundSource.PLAYERS, 0.7F, 1.3F);
         return true;
@@ -1396,12 +1488,15 @@ public final class ArtExecutionHandler {
 
     static boolean castXuanbingFengchuan(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 look = flattenLook(player.getLookAngle());
+        Vec3 look = ArtTargetResolver.resolveHorizontalAim(player, 16.0, 20.0);
         float dmg = (10.0F + 0.90F * ArtDamageHelper.getPlayerTotalAttack(player)) * waterWindEquipMult(player);
         for (int i = 1; i <= 5; i++) {
-            Vec3 pos = player.position().add(look.scale(i * 3.1));
-            ArtVfxProfiles.spawnOverride(level, player, PenglaiArtRegistry.XUANBING_FENGCHUAN, ArtTier.HUALONG_HIGH,
+            Vec3 raw = player.position().add(look.scale(i * 3.1));
+            double gy = ArtTargetResolver.resolveGroundY(level, raw.x, raw.y + 1.5, raw.z, 6, 3, player.getY());
+            Vec3 pos = new Vec3(raw.x, gy, raw.z);
+            ArtEffectEntity lotus = ArtVfxProfiles.spawnOverride(level, player, PenglaiArtRegistry.XUANBING_FENGCHUAN, ArtTier.HUALONG_HIGH,
                     pos, 2.3F, 2.8F, 30 + i * 4, dmg);
+            lotus.configureCombatBounds(3.20F, 3.50F);
         }
         ArtVfxProfiles.burst(level, PenglaiArtRegistry.XUANBING_FENGCHUAN, player.position().add(look.scale(6.0)), 4.5F, 24);
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.GLASS_PLACE, SoundSource.PLAYERS, 0.85F, 1.4F);
@@ -1410,13 +1505,17 @@ public final class ArtExecutionHandler {
 
     static boolean castLihuoFenkong(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 look = flattenLook(player.getLookAngle());
+        Vec3 start = player.position().add(0.0, 1.2, 0.0);
+        ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(player, start, 24.0, 18.0, true);
         float dmg = (16.0F + 1.35F * ArtDamageHelper.getPlayerTotalAttack(player)) * fireEquipMult(player);
+        Vec3 launchPos = start.add(aim.direction().scale(1.5));
         ArtEffectEntity bird = ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.LIHUO_FENKONG, ArtTier.HUALONG_HIGH,
-                player.position().add(look.scale(1.5)).add(0.0, 1.2, 0.0), dmg);
-        bird.setVelocityVec(look.scale(0.8));
-        bird.setYRotDeg(player.getYRot());
-        ArtVfxProfiles.burst(level, PenglaiArtRegistry.LIHUO_FENKONG, player.position().add(look.scale(3.0)).add(0.0, 1.2, 0.0), 4.0F, 24);
+                launchPos, dmg);
+        bird.setVelocityVec(aim.direction().scale(0.85));
+        bird.setYRotDeg(aim.yawDeg());
+        bird.configureCombatBounds(4.00F, 3.50F);
+        bird.configureHoming(aim.target() != null ? aim.target().getUUID() : null, 7.0F, 10.0F, true);
+        ArtVfxProfiles.burst(level, PenglaiArtRegistry.LIHUO_FENKONG, launchPos.add(aim.direction().scale(1.5)), 4.0F, 24);
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ENDER_DRAGON_FLAP, SoundSource.PLAYERS, 0.9F, 1.2F);
         return true;
     }
@@ -1438,16 +1537,27 @@ public final class ArtExecutionHandler {
 
     static boolean castWuleiZhengfa(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 center = targetPointOrLook(player, 20.0);
+        Vec3 center = targetPointOrLook(player, 20.0, 5.5);
         float perBolt = 6.5F + 0.45F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtVfxProfiles.spawn(level, player, id("wulei_zhengfa"), ArtTier.HUALONG_HIGH, center, 0.0F);
+        java.util.Map<UUID, Integer> hitsMap = new java.util.HashMap<>();
+        int[] waveRef = new int[]{0};
         ArtCombatEvents.scheduleTask(player, 4, 8, 44, (sl, owner, elapsed) -> {
-            double ang = sl.random.nextDouble() * Mth.TWO_PI;
-            double r = sl.random.nextDouble() * 3.5;
-            Vec3 p = center.add(Math.cos(ang) * r, 0.0, Math.sin(ang) * r);
+            waveRef[0]++;
+            Vec3 p = pickSmartZoneStrike(sl, owner, center, 6.5, 3, waveRef[0], 0.35, hitsMap);
             ArtVfxProfiles.burst(sl, id("wulei_zhengfa"), p.add(0.0, 1.0, 0.0), 3.6F, 20);
-            for (LivingEntity e : nearbyEnemies(sl, owner, p, 4.2)) {
-                ArtDamageHelper.dealMagicDamage(owner, e, perBolt, true);
+            boolean hitAny = false;
+            for (LivingEntity e : nearbyEnemiesTall(sl, owner, p, 4.2, 6.0)) {
+                int prev = hitsMap.getOrDefault(e.getUUID(), 0);
+                if (prev < 3) {
+                    hitsMap.put(e.getUUID(), prev + 1);
+                    if (ArtDamageHelper.dealMagicDamage(owner, e, perBolt, true)) {
+                        hitAny = true;
+                    }
+                }
+            }
+            if (hitAny) {
+                emitHitConfirm(owner);
             }
             sl.playSound(null, p.x, p.y, p.z, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.PLAYERS, 0.7F, 1.15F);
             return true;
@@ -1457,7 +1567,7 @@ public final class ArtExecutionHandler {
 
     static boolean castQinglianJianyuZhen(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 20.0);
+        Vec3 pos = targetPointOrLook(player, 20.0, 5.5);
         float perWave = 4.5F + 0.35F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtVfxProfiles.spawn(level, player, id("qinglian_jianyu_zhen"), ArtTier.HUALONG_HIGH, pos, 0.0F);
         scheduleZoneTicks(player, id("qinglian_jianyu_zhen"), pos, 6.0, 10, 70, perWave, true, false);
@@ -1484,22 +1594,42 @@ public final class ArtExecutionHandler {
 
     static boolean castKuangfengLongjuan(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 origin = player.position().add(flattenLook(player.getLookAngle()).scale(2.0));
-        Vec3 dir = flattenLook(player.getLookAngle());
+        Vec3 initDir = ArtTargetResolver.resolveHorizontalAim(player, 14.0, 20.0);
+        Vec3 origin = player.position().add(initDir.scale(2.0));
+        Vec3[] curPosRef = new Vec3[]{origin};
+        Vec3[] dirRef = new Vec3[]{initDir};
         float perTick = (32.0F + 1.4F * ArtDamageHelper.getPlayerTotalAttack(player)) / 8.0F;
         ArtEffectEntity fx = ArtVfxProfiles.spawn(level, player, id("kuangfeng_longjuan"), ArtTier.HUALONG_HIGH, origin, 0.0F);
         ArtCombatEvents.scheduleTask(player, 0, 10, 80, (sl, owner, elapsed) -> {
-            double progress = elapsed / 80.0;
-            Vec3 p = origin.add(dir.scale(progress * 12.0));
+            if (elapsed > 0) {
+                LivingEntity near = ArtTargetResolver.findClosestHostile(owner, curPosRef[0], 8.0, 4.5);
+                if (near != null) {
+                    Vec3 desired = ArtTargetResolver.flattenDir(near.position().subtract(curPosRef[0]));
+                    double dot = Mth.clamp(dirRef[0].dot(desired), -1.0, 1.0);
+                    double ang = Math.acos(dot);
+                    double maxRad = Math.toRadians(12.0);
+                    if (ang > 1.0E-4) {
+                        double t = Math.min(1.0, maxRad / ang);
+                        dirRef[0] = ArtTargetResolver.flattenDir(dirRef[0].scale(1.0 - t).add(desired.scale(t)));
+                    }
+                }
+                Vec3 raw = curPosRef[0].add(dirRef[0].scale(1.5));
+                double gy = ArtTargetResolver.resolveGroundY(sl, raw.x, raw.y + 1.5, raw.z, 6, 3, curPosRef[0].y);
+                curPosRef[0] = new Vec3(raw.x, gy, raw.z);
+            }
+            Vec3 p = curPosRef[0];
             if (fx.isAlive()) {
                 fx.setPos(p.x, p.y, p.z);
             }
             ArtVfxProfiles.burst(sl, id("kuangfeng_longjuan"), p.add(0.0, 1.0, 0.0), 4.0F, 14);
             for (LivingEntity e : nearbyEnemies(sl, owner, p, 4.8)) {
                 ArtDamageHelper.dealMagicDamage(owner, e, perTick, false);
-                Vec3 pull = p.subtract(e.position()).normalize().scale(0.45);
-                e.setDeltaMovement(pull.x, 0.15, pull.z);
-                e.hurtMarked = true;
+                if (ArtTargetResolver.isSoftLockable(ArtTargetResolver.classifyTarget(owner, e))) {
+                    Vec3 pull = p.subtract(e.position());
+                    Vec3 pd = pull.lengthSqr() < 1.0E-4 ? Vec3.ZERO : pull.normalize().scale(0.45);
+                    e.setDeltaMovement(pd.x, 0.15, pd.z);
+                    e.hurtMarked = true;
+                }
             }
             return true;
         });
@@ -1509,7 +1639,7 @@ public final class ArtExecutionHandler {
 
     static boolean castChiyanLiuxing(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 20.0);
+        Vec3 pos = targetPointOrLook(player, 20.0, 5.5);
         float impact = (18.0F + 1.25F * ArtDamageHelper.getPlayerTotalAttack(player)) * fireEquipMult(player);
         ArtVfxProfiles.spawn(level, player, id("chiyan_liuxing"), ArtTier.HUALONG_HIGH, pos, 0.0F);
         ArtVfxProfiles.burst(level, id("chiyan_liuxing"), pos.add(0.0, 0.6, 0.0), 5.0F, 34);
@@ -1530,7 +1660,7 @@ public final class ArtExecutionHandler {
 
     static boolean castSenluoWanxiang(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 18.0);
+        Vec3 pos = targetPointOrLook(player, 18.0, 5.5);
         float perTick = (28.0F + 1.2F * ArtDamageHelper.getPlayerTotalAttack(player)) / 4.0F;
         ArtVfxProfiles.spawn(level, player, id("senluo_wanxiang"), ArtTier.HUALONG_HIGH, pos, 0.0F);
         ArtVfxProfiles.burst(level, id("senluo_wanxiang"), pos, 6.5F, 28);
@@ -1574,8 +1704,8 @@ public final class ArtExecutionHandler {
         }
         float burst = 16.0F + ArtDamageHelper.getPlayerTotalAttack(player);
         ArtCombatEvents.scheduleOnce(player, 80, (sl, owner, elapsed) -> {
-            ArtVfxProfiles.burst(sl, id("jingxiang_huanying"), origin.add(0.0, 0.9, 0.0), 4.5F, 28);
-            for (LivingEntity e : nearbyEnemies(sl, owner, origin, 4.5)) {
+            ArtVfxProfiles.burst(sl, id("jingxiang_huanying"), origin.add(0.0, 0.9, 0.0), 5.0F, 28);
+            for (LivingEntity e : nearbyEnemies(sl, owner, origin, 5.0)) {
                 ArtDamageHelper.dealMagicDamage(owner, e, burst, false);
             }
             sl.playSound(null, origin.x, origin.y, origin.z, SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 0.9F, 1.2F);
@@ -1612,35 +1742,26 @@ public final class ArtExecutionHandler {
 
     static boolean castZidianKuanglan(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        LivingEntity current = raycastLiving(player, 18.0);
+        LivingEntity current = ArtTargetResolver.resolveTargetEntity(player, 19.0, 18.0);
         if (current == null) {
-            current = findClosestEnemy(player, 12.0);
+            current = findClosestEnemy(player, 13.0);
         }
         if (current == null) {
-            return false;
+            return noTarget(player);
         }
         float dmg = 11.0F + 0.85F * ArtDamageHelper.getPlayerTotalAttack(player);
         Set<UUID> hit = new HashSet<>();
         Vec3 prevPos = player.getEyePosition();
         for (int bounce = 0; bounce < 6 && current != null; bounce++) {
             hit.add(current.getUUID());
-            Vec3 curPos = current.position().add(0.0, current.getBbHeight() * 0.5, 0.0);
+            Vec3 curPos = ArtTargetResolver.getTargetCenter(current);
             spawnBeam(level, player, id("zidian_kuanglan"), ArtTier.HUALONG_HIGH, prevPos, curPos);
-            ArtDamageHelper.dealMagicDamage(player, current, dmg, true);
+            if (ArtDamageHelper.dealMagicDamage(player, current, dmg, true) && bounce == 0) {
+                emitHitConfirm(player);
+            }
             ArtVfxProfiles.burst(level, id("zidian_kuanglan"), curPos, 1.8F, 12);
             prevPos = curPos;
-            LivingEntity next = null;
-            double bestSq = 64.0;
-            for (LivingEntity cand : nearbyEnemies(level, player, curPos, 8.0)) {
-                if (!hit.contains(cand.getUUID())) {
-                    double d = cand.distanceToSqr(curPos);
-                    if (d < bestSq) {
-                        bestSq = d;
-                        next = cand;
-                    }
-                }
-            }
-            current = next;
+            current = pickNearestHostileInRadius(level, player, curPos, 8.0, hit);
         }
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.PLAYERS, 0.75F, 1.35F);
         return true;
@@ -1648,10 +1769,10 @@ public final class ArtExecutionHandler {
 
     static boolean castXuangangJianlun(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 16.0);
+        Vec3 pos = targetPointOrLook(player, 16.0, 5.0);
         float perTick = (24.0F + 1.5F * ArtDamageHelper.getPlayerTotalAttack(player)) / 6.0F;
         ArtVfxProfiles.spawn(level, player, id("xuangang_jianlun"), ArtTier.HUALONG_HIGH, pos.add(0.0, 0.6, 0.0), 0.0F);
-        scheduleZoneTicks(player, id("xuangang_jianlun"), pos, 4.2, 10, 60, perTick, false, false);
+        scheduleZoneTicks(player, id("xuangang_jianlun"), pos, 4.5, 10, 60, perTick, false, false);
         level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.GRINDSTONE_USE, SoundSource.PLAYERS, 0.9F, 1.4F);
         return true;
     }
@@ -1675,7 +1796,7 @@ public final class ArtExecutionHandler {
 
     static boolean castHuangquanMingwu(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 18.0);
+        Vec3 pos = targetPointOrLook(player, 18.0, 5.5);
         float perTick = (25.0F + 1.2F * ArtDamageHelper.getPlayerTotalAttack(player)) / 5.0F;
         ArtVfxProfiles.spawn(level, player, id("huangquan_mingwu"), ArtTier.HUALONG_HIGH, pos, 0.0F);
         ArtCombatEvents.scheduleTask(player, 0, 20, 100, (sl, owner, elapsed) -> {
@@ -1693,11 +1814,11 @@ public final class ArtExecutionHandler {
 
     static boolean castTiangangZhenyueYin(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 18.0);
+        Vec3 pos = targetPointOrLook(player, 18.0, 5.5);
         float dmg = 17.0F + 1.20F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtVfxProfiles.spawn(level, player, id("tiangang_zhenyue_yin"), ArtTier.HUALONG_HIGH, pos, 0.0F);
-        ArtVfxProfiles.burst(level, id("tiangang_zhenyue_yin"), pos.add(0.0, 0.5, 0.0), 5.0F, 28);
-        for (LivingEntity e : nearbyEnemies(level, player, pos, 5.0)) {
+        ArtVfxProfiles.burst(level, id("tiangang_zhenyue_yin"), pos.add(0.0, 0.5, 0.0), 5.5F, 28);
+        for (LivingEntity e : nearbyEnemies(level, player, pos, 5.5)) {
             ArtDamageHelper.dealMagicDamage(player, e, dmg, false);
             ArtDamageHelper.applyGroundLock(e, 100);
             e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 2, false, true, true));
@@ -1708,13 +1829,23 @@ public final class ArtExecutionHandler {
 
     static boolean castZhoutianXinghui(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        LivingEntity target = raycastLiving(player, 22.0);
-        Vec3 pos = target != null ? target.position() : raycastPoint(player, 22.0);
+        LivingEntity target = ArtTargetResolver.resolveTargetEntity(player, 22.0, 16.0);
+        Vec3 pos = target != null ? target.position() : ArtTargetResolver.resolveGroundTargetPoint(player, 22.0, 5.0, 16.0);
         ArtVfxProfiles.spawn(level, player, id("zhoutian_xinghui"), ArtTier.HUALONG_HIGH, pos, 0.0F);
         ArtVfxProfiles.burst(level, id("zhoutian_xinghui"), pos.add(0.0, 1.0, 0.0), 3.2F, 24);
+        float dmg = 15.0F + 1.15F * ArtDamageHelper.getPlayerTotalAttack(player);
+        boolean hitAny = false;
         if (target != null) {
-            float dmg = 15.0F + 1.15F * ArtDamageHelper.getPlayerTotalAttack(player);
-            ArtDamageHelper.dealMagicDamage(player, target, dmg, true);
+            hitAny = ArtDamageHelper.dealMagicDamage(player, target, dmg, true);
+        } else {
+            for (LivingEntity e : nearbyEnemies(level, player, pos, 3.0)) {
+                if (ArtDamageHelper.dealMagicDamage(player, e, dmg, true)) {
+                    hitAny = true;
+                }
+            }
+        }
+        if (hitAny) {
+            emitHitConfirm(player);
         }
         shortenShortestOtherCooldown(player, id("zhoutian_xinghui"), 40);
         level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.85F, 1.6F);
@@ -1723,16 +1854,19 @@ public final class ArtExecutionHandler {
 
     static boolean castBihaiChaosheng(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 18.0);
+        Vec3 pos = targetPointOrLook(player, 18.0, 5.5);
         float dmg = (16.0F + 1.25F * ArtDamageHelper.getPlayerTotalAttack(player)) * waterWindEquipMult(player);
         ArtVfxProfiles.spawn(level, player, id("bihai_chaosheng"), ArtTier.HUALONG_HIGH, pos, 0.0F);
         ArtVfxProfiles.burst(level, id("bihai_chaosheng"), pos.add(0.0, 0.8, 0.0), 6.5F, 28);
         for (LivingEntity e : nearbyEnemies(level, player, pos, 7.0)) {
             ArtDamageHelper.dealMagicDamage(player, e, dmg, false);
             e.getPersistentData().putLong(ArtCombatEvents.TAG_SOAKED_UNTIL, level.getGameTime() + 120L);
-            Vec3 pull = pos.subtract(e.position()).normalize().scale(0.8);
-            e.setDeltaMovement(pull.x, 0.25, pull.z);
-            e.hurtMarked = true;
+            if (ArtTargetResolver.isSoftLockable(ArtTargetResolver.classifyTarget(player, e))) {
+                Vec3 pull = pos.subtract(e.position());
+                Vec3 dir = pull.lengthSqr() < 1.0E-4 ? Vec3.ZERO : pull.normalize().scale(0.8);
+                e.setDeltaMovement(dir.x, 0.25, dir.z);
+                e.hurtMarked = true;
+            }
         }
         level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.PLAYER_SPLASH_HIGH_SPEED, SoundSource.PLAYERS, 1.0F, 0.8F);
         return true;
@@ -1741,19 +1875,13 @@ public final class ArtExecutionHandler {
     static boolean castJinwuHuayi(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         Vec3 origin = player.position();
-        Vec3 look = flattenLook(player.getLookAngle());
+        Vec3 look = ArtTargetResolver.resolveHorizontalAim(player, 15.0, 18.0);
         Vec3 dest = findSafeStep(player, origin, look, 14.0).add(0.0, 1.5, 0.0);
         float dmg = (15.0F + 1.10F * ArtDamageHelper.getPlayerTotalAttack(player)) * fireEquipMult(player);
         spawnBeam(level, player, id("jinwu_huayi"), ArtTier.HUALONG_HIGH, origin.add(0.0, 1.0, 0.0), dest);
-        Set<UUID> hit = new HashSet<>();
-        for (int i = 0; i <= 7; i++) {
-            Vec3 p = origin.lerp(dest, i / 7.0);
-            for (LivingEntity e : nearbyEnemies(level, player, p, 3.0)) {
-                if (hit.add(e.getUUID())) {
-                    ArtDamageHelper.dealMagicDamage(player, e, dmg, false);
-                    e.igniteForSeconds(4.0F);
-                }
-            }
+        for (LivingEntity e : nearbyEnemiesAlongSegment(level, player, origin, dest, 3.2, 3.5)) {
+            ArtDamageHelper.dealMagicDamage(player, e, dmg, false);
+            e.igniteForSeconds(4.0F);
         }
         player.teleportTo(dest.x, dest.y, dest.z);
         player.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 160, 0, false, true, true));
@@ -1764,11 +1892,11 @@ public final class ArtExecutionHandler {
 
     static boolean castBingpoYinlei(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 18.0);
+        Vec3 pos = targetPointOrLook(player, 18.0, 5.0);
         float dmg = (16.0F + 1.20F * ArtDamageHelper.getPlayerTotalAttack(player)) * waterWindEquipMult(player);
         ArtVfxProfiles.spawn(level, player, id("bingpo_yinlei"), ArtTier.HUALONG_HIGH, pos, 0.0F);
-        ArtVfxProfiles.burst(level, id("bingpo_yinlei"), pos.add(0.0, 0.8, 0.0), 4.5F, 26);
-        for (LivingEntity e : nearbyEnemies(level, player, pos, 4.5)) {
+        ArtVfxProfiles.burst(level, id("bingpo_yinlei"), pos.add(0.0, 0.8, 0.0), 4.8F, 26);
+        for (LivingEntity e : nearbyEnemies(level, player, pos, 4.8)) {
             ArtDamageHelper.dealMagicDamage(player, e, dmg, true);
             applyWeakAtk(e, 80, 0.65F);
             e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 1, false, true, true));
@@ -1824,12 +1952,12 @@ public final class ArtExecutionHandler {
 
     static boolean castJiugongSuolingZhen(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 18.0);
+        Vec3 pos = targetPointOrLook(player, 18.0, 5.5);
         float perTick = 4.5F + 0.30F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtVfxProfiles.spawn(level, player, id("jiugong_suoling_zhen"), ArtTier.HUALONG_HIGH, pos, 0.0F);
         ArtCombatEvents.scheduleTask(player, 0, 20, 100, (sl, owner, elapsed) -> {
             long until = sl.getGameTime() + 30L;
-            for (LivingEntity e : nearbyEnemies(sl, owner, pos, 6.0)) {
+            for (LivingEntity e : nearbyEnemies(sl, owner, pos, 6.5)) {
                 ArtDamageHelper.dealMagicDamage(owner, e, perTick, false);
                 e.getPersistentData().putLong(ArtCombatEvents.TAG_ANTI_TP_UNTIL, until);
                 e.getPersistentData().putLong(ArtCombatEvents.TAG_ARRAY_VULN_UNTIL, until);
@@ -1846,9 +1974,9 @@ public final class ArtExecutionHandler {
 
     static boolean castDingxianShu(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        LivingEntity main = raycastLiving(player, 24.0);
+        LivingEntity main = ArtTargetResolver.resolveTargetEntity(player, 24.0, 18.0);
         if (main == null) {
-            return false;
+            return noTarget(player);
         }
         float burst = 20.0F + 1.20F * ArtDamageHelper.getPlayerTotalAttack(player);
         List<LivingEntity> targets = nearbyEnemies(level, player, main.position(), 5.0);
@@ -1858,6 +1986,7 @@ public final class ArtExecutionHandler {
         for (LivingEntity e : targets) {
             ArtDamageHelper.applyConceptualFreeze(player, e, 100, 64, burst);
         }
+        emitHitConfirm(player);
         ArtEffectEntity seal = ArtVfxProfiles.spawnOverride(level, player, PenglaiArtRegistry.DINGXIAN_SHU, ArtTier.XIANTAI_IMMORTAL,
                 main.position().add(0.0, main.getBbHeight() + 0.6, 0.0), 2.8F, 4.5F,
                 ArtDamageHelper.isBossLike(main) ? 64 : 100, 0.0F);
@@ -1890,16 +2019,17 @@ public final class ArtExecutionHandler {
 
     static boolean castDuanyinZhanguo(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        LivingEntity target = raycastLiving(player, 32.0);
+        LivingEntity target = ArtTargetResolver.resolveTargetEntity(player, 32.0, 16.0);
         if (target == null) {
-            return false;
+            return noTarget(player);
         }
         float base = 28.0F + 1.60F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtEffectEntity line = ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.DUANYIN_ZHANGUO, ArtTier.XIANTAI_IMMORTAL,
                 player.getEyePosition().add(0.0, -0.3, 0.0), base);
-        line.setTargetPos(target.position().add(0.0, target.getBbHeight() * 0.5, 0.0));
+        line.setTargetPos(ArtTargetResolver.getTargetCenter(target));
         line.setTargetEntityUuid(target.getUUID());
-        ArtVfxProfiles.burst(level, PenglaiArtRegistry.DUANYIN_ZHANGUO, target.position().add(0.0, 1.0, 0.0), 2.8F, 22);
+        emitHitConfirm(player);
+        ArtVfxProfiles.burst(level, PenglaiArtRegistry.DUANYIN_ZHANGUO, ArtTargetResolver.getTargetCenter(target), 2.8F, 22);
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.RESPAWN_ANCHOR_CHARGE, SoundSource.PLAYERS, 0.75F, 1.8F);
         return true;
     }
@@ -1907,7 +2037,8 @@ public final class ArtExecutionHandler {
     static boolean castSuodiChengcun(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         Vec3 origin = player.position();
-        Vec3 dest = findSafeStep(player, origin, player.getLookAngle().normalize(), 24.0);
+        Vec3 aimDir = ArtTargetResolver.resolveAimDirection(player, player.getEyePosition(), 24.0, 8.0, false).direction();
+        Vec3 dest = findSafeStep(player, origin, aimDir, 24.0);
         float dmg = 22.0F + 1.40F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtEffectEntity rift = ArtVfxProfiles.spawnOverride(level, player, PenglaiArtRegistry.SUODI_CHENGCUN, ArtTier.XIANTAI_IMMORTAL,
                 origin.add(0.0, 1.0, 0.0), 2.6F, (float) origin.distanceTo(dest), 26, dmg);
@@ -1925,15 +2056,17 @@ public final class ArtExecutionHandler {
     // 新增 8 门法则概念仙术
     static boolean castFengtianSuoling(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        LivingEntity target = raycastLiving(player, 20.0);
+        LivingEntity target = ArtTargetResolver.resolveTargetEntity(player, 22.0, 18.0);
         if (target == null) {
-            return false;
+            return noTarget(player);
         }
         float dmg = 24.0F + 1.30F * ArtDamageHelper.getPlayerTotalAttack(player);
-        ArtDamageHelper.dealConceptualDamage(player, target, dmg);
+        if (ArtDamageHelper.dealConceptualDamage(player, target, dmg)) {
+            emitHitConfirm(player);
+        }
         target.getPersistentData().putLong(ArtCombatEvents.TAG_SILENCE_UNTIL, level.getGameTime() + 120L);
-        ArtVfxProfiles.spawn(level, player, id("fengtian_suoling"), ArtTier.XIANTAI_IMMORTAL, target.position().add(0.0, 1.0, 0.0), 0.0F);
-        ArtVfxProfiles.burst(level, id("fengtian_suoling"), target.position().add(0.0, 1.0, 0.0), 4.0F, 30);
+        ArtVfxProfiles.spawn(level, player, id("fengtian_suoling"), ArtTier.XIANTAI_IMMORTAL, ArtTargetResolver.getTargetCenter(target), 0.0F);
+        ArtVfxProfiles.burst(level, id("fengtian_suoling"), ArtTargetResolver.getTargetCenter(target), 4.0F, 30);
         level.playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.CHAIN_PLACE, SoundSource.PLAYERS, 1.0F, 0.55F);
         return true;
     }
@@ -1958,18 +2091,21 @@ public final class ArtExecutionHandler {
 
     static boolean castZhanxianFeidao(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        LivingEntity target = raycastLiving(player, 28.0);
+        LivingEntity target = ArtTargetResolver.resolveTargetEntity(player, 28.0, 16.0);
         if (target == null) {
-            return false;
+            return noTarget(player);
         }
         float dmg = 32.0F + 1.75F * ArtDamageHelper.getPlayerTotalAttack(player);
         if (target.getHealth() < target.getMaxHealth() * 0.20F && !ArtDamageHelper.isXiantaiTwoSaint(target)) {
             dmg += 25.0F;
         }
+        Vec3 hitCenter = ArtTargetResolver.getTargetCenter(target);
         spawnBeam(level, player, id("zhanxian_feidao"), ArtTier.XIANTAI_IMMORTAL,
-                player.getEyePosition(), target.position().add(0.0, target.getBbHeight() * 0.5, 0.0));
-        ArtDamageHelper.dealConceptualDamage(player, target, dmg);
-        ArtVfxProfiles.burst(level, id("zhanxian_feidao"), target.position().add(0.0, 1.0, 0.0), 3.8F, 32);
+                player.getEyePosition(), hitCenter);
+        if (ArtDamageHelper.dealConceptualDamage(player, target, dmg)) {
+            emitHitConfirm(player);
+        }
+        ArtVfxProfiles.burst(level, id("zhanxian_feidao"), hitCenter, 3.8F, 32);
         level.playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.WARDEN_SONIC_BOOM, SoundSource.PLAYERS, 0.9F, 1.8F);
         return true;
     }
@@ -2013,7 +2149,7 @@ public final class ArtExecutionHandler {
 
     static boolean castGuangyinChizhi(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 18.0);
+        Vec3 pos = targetPointOrLook(player, 18.0, 6.0);
         PenglaiArtEntities.getState(player).setChronosHasteTicks(120);
         player.addEffect(new MobEffectInstance(MobEffects.DIG_SPEED, 120, 1, false, true, true));
         ArtVfxProfiles.spawn(level, player, id("guangyin_chizhi"), ArtTier.XIANTAI_IMMORTAL, pos, 0.0F);
@@ -2035,9 +2171,10 @@ public final class ArtExecutionHandler {
     // 既有 4 门天象仙术
     static boolean castJiuxiaoThunder(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = raycastPoint(player, 24.0);
+        Vec3 pos = ArtTargetResolver.resolveGroundTargetPoint(player, 24.0, 6.0, 18.0);
         float dmg = 12.0F + 0.75F * ArtDamageHelper.getPlayerTotalAttack(player);
-        ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.JIUXIAO_THUNDER, ArtTier.XIANTAI_IMMORTAL, pos, dmg);
+        ArtEffectEntity fx = ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.JIUXIAO_THUNDER, ArtTier.XIANTAI_IMMORTAL, pos, dmg);
+        fx.configureCombatBounds(12.50F, 12.00F);
         ArtVfxProfiles.burst(level, PenglaiArtRegistry.JIUXIAO_THUNDER, pos.add(0.0, 2.0, 0.0), 10.0F, 36);
         level.playSound(null, pos.x, pos.y + 8.0, pos.z, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.PLAYERS, 0.9F, 0.65F);
         return true;
@@ -2045,22 +2182,26 @@ public final class ArtExecutionHandler {
 
     static boolean castCanghaiFutian(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 look = flattenLook(player.getLookAngle());
+        ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(player, player.position(), 26.0, 18.0, true);
         float dmg = 26.0F + 1.80F * ArtDamageHelper.getPlayerTotalAttack(player);
+        Vec3 launchPos = player.position().add(aim.direction().scale(2.0));
         ArtEffectEntity wave = ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.CANGHAI_FUTIAN, ArtTier.XIANTAI_IMMORTAL,
-                player.position().add(look.scale(2.0)), dmg);
-        wave.setVelocityVec(look.scale(0.68));
-        wave.setYRotDeg(player.getYRot());
-        ArtVfxProfiles.burst(level, PenglaiArtRegistry.CANGHAI_FUTIAN, player.position().add(look.scale(4.0)), 6.0F, 34);
+                launchPos, dmg);
+        wave.setVelocityVec(aim.direction().scale(0.72));
+        wave.setYRotDeg(aim.yawDeg());
+        wave.configureCombatBounds(5.80F, 5.80F);
+        wave.configureHoming(aim.target() != null ? aim.target().getUUID() : null, 5.0F, 12.0F, true);
+        ArtVfxProfiles.burst(level, PenglaiArtRegistry.CANGHAI_FUTIAN, launchPos.add(aim.direction().scale(2.0)), 6.0F, 34);
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.AMBIENT_UNDERWATER_ENTER, SoundSource.PLAYERS, 1.0F, 0.6F);
         return true;
     }
 
     static boolean castXingheQingxie(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = raycastPoint(player, 24.0);
+        Vec3 pos = ArtTargetResolver.resolveGroundTargetPoint(player, 24.0, 6.0, 18.0);
         float dmg = 10.0F + 0.65F * ArtDamageHelper.getPlayerTotalAttack(player);
-        ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.XINGHE_QINGXIE, ArtTier.XIANTAI_IMMORTAL, pos, dmg);
+        ArtEffectEntity fx = ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.XINGHE_QINGXIE, ArtTier.XIANTAI_IMMORTAL, pos, dmg);
+        fx.configureCombatBounds(11.50F, 12.00F);
         ArtVfxProfiles.burst(level, PenglaiArtRegistry.XINGHE_QINGXIE, pos.add(0.0, 2.0, 0.0), 9.0F, 36);
         level.playSound(null, pos.x, pos.y + 6.0, pos.z, SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.9F, 1.45F);
         return true;
@@ -2069,8 +2210,9 @@ public final class ArtExecutionHandler {
     static boolean castQinglianJingshi(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         float dmg = 8.0F + 0.45F * ArtDamageHelper.getPlayerTotalAttack(player);
-        ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.QINGLIAN_JINGSHI, ArtTier.XIANTAI_IMMORTAL,
+        ArtEffectEntity fx = ArtVfxProfiles.spawn(level, player, PenglaiArtRegistry.QINGLIAN_JINGSHI, ArtTier.XIANTAI_IMMORTAL,
                 player.position().add(0.0, 0.12, 0.0), dmg);
+        fx.configureCombatBounds(11.00F, 6.00F);
         ArtVfxProfiles.burst(level, PenglaiArtRegistry.QINGLIAN_JINGSHI, player.position().add(0.0, 0.8, 0.0), 7.0F, 32);
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.9F, 1.15F);
         return true;
@@ -2079,16 +2221,19 @@ public final class ArtExecutionHandler {
     // 新增 14 门天象仙术
     static boolean castFengleiWanli(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 24.0);
+        Vec3 pos = targetPointOrLook(player, 24.0, 6.0);
         float perTick = 9.5F + 0.55F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtVfxProfiles.spawn(level, player, id("fenglei_wanli"), ArtTier.XIANTAI_IMMORTAL, pos, 0.0F);
         ArtCombatEvents.scheduleTask(player, 0, 10, 100, (sl, owner, elapsed) -> {
             ArtVfxProfiles.burst(sl, id("fenglei_wanli"), pos.add(0.0, 1.5, 0.0), 9.0F, 22);
             for (LivingEntity e : nearbyEnemies(sl, owner, pos, 10.0)) {
                 ArtDamageHelper.dealMagicDamage(owner, e, perTick, true);
-                Vec3 pull = pos.subtract(e.position()).normalize().scale(0.35);
-                e.setDeltaMovement(pull.x, 0.12, pull.z);
-                e.hurtMarked = true;
+                if (ArtTargetResolver.isSoftLockable(ArtTargetResolver.classifyTarget(owner, e))) {
+                    Vec3 pull = pos.subtract(e.position());
+                    Vec3 dir = pull.lengthSqr() < 1.0E-4 ? Vec3.ZERO : pull.normalize().scale(0.35);
+                    e.setDeltaMovement(dir.x, 0.12, dir.z);
+                    e.hurtMarked = true;
+                }
             }
             if (elapsed % 20 == 0) {
                 sl.playSound(null, pos.x, pos.y + 4.0, pos.z, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.PLAYERS, 0.8F, 0.9F);
@@ -2100,7 +2245,7 @@ public final class ArtExecutionHandler {
 
     static boolean castChidiQianli(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 24.0);
+        Vec3 pos = targetPointOrLook(player, 24.0, 6.0);
         float burst = (24.0F + 1.40F * ArtDamageHelper.getPlayerTotalAttack(player)) * fireEquipMult(player);
         float dot = 9.0F + 0.35F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtVfxProfiles.spawn(level, player, id("chidi_qianli"), ArtTier.XIANTAI_IMMORTAL, pos, 0.0F);
@@ -2116,7 +2261,7 @@ public final class ArtExecutionHandler {
 
     static boolean castJiyuanBingfeng(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 22.0);
+        Vec3 pos = targetPointOrLook(player, 22.0, 6.0);
         float dmg = (25.0F + 1.55F * ArtDamageHelper.getPlayerTotalAttack(player)) * waterWindEquipMult(player);
         ArtVfxProfiles.spawn(level, player, id("jiyuan_bingfeng"), ArtTier.XIANTAI_IMMORTAL, pos, 0.0F);
         ArtVfxProfiles.burst(level, id("jiyuan_bingfeng"), pos.add(0.0, 1.0, 0.0), 10.0F, 44);
@@ -2132,12 +2277,12 @@ public final class ArtExecutionHandler {
 
     static boolean castYunxingZhuishi(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 26.0);
+        Vec3 pos = targetPointOrLook(player, 26.0, 6.0);
         float dmg = 38.0F + 2.20F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtVfxProfiles.spawn(level, player, id("yunxing_zhuishi"), ArtTier.XIANTAI_IMMORTAL, pos, 0.0F);
         ArtCombatEvents.scheduleOnce(player, 16, (sl, owner, elapsed) -> {
             ArtVfxProfiles.burst(sl, id("yunxing_zhuishi"), pos.add(0.0, 1.0, 0.0), 8.5F, 52);
-            for (LivingEntity e : nearbyEnemies(sl, owner, pos, 8.0)) {
+            for (LivingEntity e : nearbyEnemies(sl, owner, pos, 8.5)) {
                 ArtDamageHelper.dealMagicDamage(owner, e, dmg, true);
                 pushFrom(e, pos, 1.1, 0.45);
                 e.igniteForSeconds(5.0F);
@@ -2150,18 +2295,27 @@ public final class ArtExecutionHandler {
 
     static boolean castJianhaiXuantian(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        LivingEntity locked = raycastLiving(player, 26.0);
-        Vec3 fallbackPos = targetPointOrLook(player, 22.0);
-        UUID targetId = locked != null ? locked.getUUID() : null;
+        LivingEntity locked = ArtTargetResolver.resolveTargetEntity(player, 26.0, 18.0);
+        Vec3 fallbackPos = ArtTargetResolver.resolveGroundTargetPoint(player, 24.0, 6.0, 18.0);
+        UUID[] targetRef = new UUID[]{locked != null ? locked.getUUID() : null};
         float perSword = 6.5F + 0.38F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtVfxProfiles.spawn(level, player, id("jianhai_xuantian"), ArtTier.XIANTAI_IMMORTAL,
                 player.position().add(0.0, 3.0, 0.0), 0.0F);
         ArtCombatEvents.scheduleTask(player, 4, 3, 52, (sl, owner, elapsed) -> {
+            LivingEntity t = targetRef[0] != null && sl.getEntity(targetRef[0]) instanceof LivingEntity le && le.isAlive() ? le : null;
+            if (t == null) {
+                t = ArtTargetResolver.findClosestHostile(owner, fallbackPos, 8.0, 6.0);
+                if (t == null) {
+                    t = ArtTargetResolver.resolveTargetEntity(owner, 24.0, 18.0);
+                }
+                targetRef[0] = t != null ? t.getUUID() : null;
+            }
             Vec3 hitPos = fallbackPos;
-            LivingEntity t = targetId != null && sl.getEntity(targetId) instanceof LivingEntity le && le.isAlive() ? le : null;
             if (t != null) {
-                hitPos = t.position().add(0.0, t.getBbHeight() * 0.5, 0.0);
-                ArtDamageHelper.dealMagicDamage(owner, t, perSword, true);
+                hitPos = ArtTargetResolver.getTargetCenter(t);
+                if (ArtDamageHelper.dealMagicDamage(owner, t, perSword, true)) {
+                    emitHitConfirm(owner);
+                }
             } else {
                 for (LivingEntity e : nearbyEnemies(sl, owner, hitPos, 4.0)) {
                     ArtDamageHelper.dealMagicDamage(owner, e, perSword, true);
@@ -2178,12 +2332,12 @@ public final class ArtExecutionHandler {
 
     static boolean castShanheZhenmoyin(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 24.0);
+        Vec3 pos = targetPointOrLook(player, 24.0, 6.0);
         float dmg = 32.0F + 1.95F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtVfxProfiles.spawn(level, player, id("shanhe_zhenmoyin"), ArtTier.XIANTAI_IMMORTAL, pos, 0.0F);
         ArtCombatEvents.scheduleOnce(player, 12, (sl, owner, elapsed) -> {
-            ArtVfxProfiles.burst(sl, id("shanhe_zhenmoyin"), pos.add(0.0, 0.8, 0.0), 7.5F, 44);
-            for (LivingEntity e : nearbyEnemies(sl, owner, pos, 7.5)) {
+            ArtVfxProfiles.burst(sl, id("shanhe_zhenmoyin"), pos.add(0.0, 0.8, 0.0), 8.0F, 44);
+            for (LivingEntity e : nearbyEnemies(sl, owner, pos, 8.0)) {
                 ArtDamageHelper.dealMagicDamage(owner, e, dmg, true);
                 ArtDamageHelper.applyGroundLock(e, 120);
                 ArtDamageHelper.applyStun(e, 36, 20, 220);
@@ -2196,20 +2350,35 @@ public final class ArtExecutionHandler {
 
     static boolean castZiweiXingluo(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        LivingEntity target = raycastLiving(player, 26.0);
-        Vec3 fallback = targetPointOrLook(player, 24.0);
-        UUID targetId = target != null ? target.getUUID() : null;
+        LivingEntity target = ArtTargetResolver.resolveTargetEntity(player, 26.0, 18.0);
+        Vec3 fallback = ArtTargetResolver.resolveGroundTargetPoint(player, 24.0, 6.0, 18.0);
+        UUID[] targetRef = new UUID[]{target != null ? target.getUUID() : null};
+        Vec3[] curPosRef = new Vec3[]{target != null ? target.position() : fallback};
         float perTick = 11.5F + 0.65F * ArtDamageHelper.getPlayerTotalAttack(player);
-        ArtVfxProfiles.spawn(level, player, id("ziwei_xingluo"), ArtTier.XIANTAI_IMMORTAL,
-                target != null ? target.position() : fallback, 0.0F);
+        ArtEffectEntity fx = ArtVfxProfiles.spawn(level, player, id("ziwei_xingluo"), ArtTier.XIANTAI_IMMORTAL,
+                curPosRef[0], 0.0F);
         ArtCombatEvents.scheduleTask(player, 0, 10, 60, (sl, owner, elapsed) -> {
-            Vec3 p = fallback;
-            if (targetId != null && sl.getEntity(targetId) instanceof LivingEntity t && t.isAlive()) {
-                p = t.position();
+            LivingEntity t = targetRef[0] != null && sl.getEntity(targetRef[0]) instanceof LivingEntity le && le.isAlive() ? le : null;
+            if (t == null) {
+                t = ArtTargetResolver.findClosestHostile(owner, curPosRef[0], 8.0, 6.0);
+                targetRef[0] = t != null ? t.getUUID() : null;
+            }
+            if (t != null) {
+                curPosRef[0] = t.position();
+            }
+            Vec3 p = curPosRef[0];
+            if (fx.isAlive()) {
+                fx.setPos(p.x, p.y, p.z);
             }
             ArtVfxProfiles.burst(sl, id("ziwei_xingluo"), p.add(0.0, 1.0, 0.0), 3.8F, 22);
+            boolean hitAny = false;
             for (LivingEntity e : nearbyEnemies(sl, owner, p, 3.8)) {
-                ArtDamageHelper.dealMagicDamage(owner, e, perTick, true);
+                if (ArtDamageHelper.dealMagicDamage(owner, e, perTick, true)) {
+                    hitAny = true;
+                }
+            }
+            if (hitAny) {
+                emitHitConfirm(owner);
             }
             sl.playSound(null, p.x, p.y, p.z, SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.7F, 1.5F);
             return true;
@@ -2219,7 +2388,7 @@ public final class ArtExecutionHandler {
 
     static boolean castTaiguQingtengjie(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 20.0);
+        Vec3 pos = targetPointOrLook(player, 20.0, 6.0);
         float perTick = 10.0F + 0.50F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtVfxProfiles.spawn(level, player, id("taigu_qingtengjie"), ArtTier.XIANTAI_IMMORTAL, pos, 0.0F);
         ArtCombatEvents.scheduleTask(player, 0, 20, 120, (sl, owner, elapsed) -> {
@@ -2243,25 +2412,23 @@ public final class ArtExecutionHandler {
     static boolean castJinwuHengkong(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         Vec3 origin = player.position();
-        Vec3 look = flattenLook(player.getLookAngle());
+        ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(player, origin, 22.0, 18.0, true);
+        Vec3 look = aim.direction();
         Vec3 end = origin.add(look.scale(22.0));
         float dmg = (28.0F + 1.75F * ArtDamageHelper.getPlayerTotalAttack(player)) * fireEquipMult(player);
         PenglaiArtEntities.getState(player).grantShield(18, 160);
-        ArtVfxProfiles.spawn(level, player, id("jinwu_hengkong"), ArtTier.XIANTAI_IMMORTAL, origin.add(look.scale(2.0)).add(0.0, 1.2, 0.0), 0.0F);
+        ArtEffectEntity fx = ArtVfxProfiles.spawn(level, player, id("jinwu_hengkong"), ArtTier.XIANTAI_IMMORTAL, origin.add(look.scale(2.0)).add(0.0, 1.2, 0.0), 0.0F);
+        fx.setYRotDeg(aim.yawDeg());
         spawnBeam(level, player, id("jinwu_hengkong"), ArtTier.XIANTAI_IMMORTAL, origin.add(0.0, 1.2, 0.0), end.add(0.0, 1.2, 0.0));
-        Set<UUID> hit = new HashSet<>();
-        for (int i = 1; i <= 11; i++) {
-            Vec3 p = origin.add(look.scale(i * 2.0));
-            for (LivingEntity e : nearbyEnemies(level, player, p, 4.0)) {
-                if (hit.add(e.getUUID())) {
-                    ArtDamageHelper.dealMagicDamage(player, e, dmg, false);
-                    e.igniteForSeconds(5.0F);
-                }
-            }
+        for (LivingEntity e : nearbyEnemiesAlongSegment(level, player, origin.add(0.0, 1.2, 0.0), end.add(0.0, 1.2, 0.0), 4.2, 4.0)) {
+            ArtDamageHelper.dealMagicDamage(player, e, dmg, false);
+            e.igniteForSeconds(5.0F);
         }
         ArtCombatEvents.scheduleTask(player, 20, 20, 100, (sl, owner, elapsed) -> {
             for (int i = 2; i <= 10; i += 2) {
-                Vec3 p = origin.add(look.scale(i * 2.0));
+                Vec3 raw = origin.add(look.scale(i * 2.0));
+                double gy = ArtTargetResolver.resolveGroundY(sl, raw.x, raw.y + 1.5, raw.z, 6, 3, origin.y);
+                Vec3 p = new Vec3(raw.x, gy, raw.z);
                 for (LivingEntity e : nearbyEnemies(sl, owner, p, 3.2)) {
                     ArtDamageHelper.dealMagicDamage(owner, e, 5.0F, false);
                 }
@@ -2274,7 +2441,7 @@ public final class ArtExecutionHandler {
 
     static boolean castXuanmingChaoxi(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 20.0);
+        Vec3 pos = targetPointOrLook(player, 20.0, 6.0);
         float perPulse = (14.0F + 0.85F * ArtDamageHelper.getPlayerTotalAttack(player)) * waterWindEquipMult(player);
         ArtVfxProfiles.spawn(level, player, id("xuanming_chaoxi"), ArtTier.XIANTAI_IMMORTAL, pos, 0.0F);
         ArtCombatEvents.scheduleTask(player, 0, 18, 54, (sl, owner, elapsed) -> {
@@ -2307,7 +2474,7 @@ public final class ArtExecutionHandler {
 
     static boolean castKunlunYuxue(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 22.0);
+        Vec3 pos = targetPointOrLook(player, 22.0, 6.0);
         float perTick = (9.0F + 0.50F * ArtDamageHelper.getPlayerTotalAttack(player)) * waterWindEquipMult(player);
         ArtVfxProfiles.spawn(level, player, id("kunlun_yuxue"), ArtTier.XIANTAI_IMMORTAL, pos, 0.0F);
         ArtCombatEvents.scheduleTask(player, 0, 20, 120, (sl, owner, elapsed) -> {
@@ -2338,11 +2505,16 @@ public final class ArtExecutionHandler {
                     PenglaiArtEntities.getState(ally).setQiankunArrayTicks(26);
                 }
             }
-            List<LivingEntity> foes = nearbyEnemies(sl, owner, pos, 11.0);
-            if (!foes.isEmpty()) {
-                LivingEntity target = foes.get(sl.random.nextInt(foes.size()));
-                ArtDamageHelper.dealMagicDamage(owner, target, 12.0F, true);
-                ArtVfxProfiles.burst(sl, id("qiankun_xingdou"), target.position().add(0.0, 1.0, 0.0), 2.8F, 16);
+            LivingEntity target = ArtTargetResolver.resolveTargetEntity(owner, 18.0, 22.0);
+            if (target == null || target.distanceToSqr(pos) > 121.0) {
+                target = ArtTargetResolver.findClosestHostile(owner, pos, 11.0, 6.0);
+            }
+            if (target != null) {
+                if (ArtDamageHelper.dealMagicDamage(owner, target, 12.0F, true)) {
+                    emitHitConfirm(owner);
+                }
+                ArtVfxProfiles.burst(sl, id("qiankun_xingdou"), ArtTargetResolver.getTargetCenter(target), 2.8F, 16);
+                sl.playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.75F, 1.35F);
             }
             return true;
         });
@@ -2352,7 +2524,7 @@ public final class ArtExecutionHandler {
 
     static boolean castHongmengJianyu(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
-        Vec3 pos = targetPointOrLook(player, 24.0);
+        Vec3 pos = targetPointOrLook(player, 24.0, 6.0);
         float perWave = 8.5F + 0.50F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtVfxProfiles.spawn(level, player, id("hongmeng_jianyu"), ArtTier.XIANTAI_IMMORTAL, pos, 0.0F);
         ArtCombatEvents.scheduleTask(player, 0, 7, 86, (sl, owner, elapsed) -> {
@@ -2381,8 +2553,8 @@ public final class ArtExecutionHandler {
         if (player.isShiftKeyDown() && hasBoundSaint) {
             return sacrificeBoundSaint(player);
         }
-        LivingEntity target = raycastLiving(player, 24.0);
-        if (target == null || !canSubjugateSaint(target)) {
+        LivingEntity target = ArtTargetResolver.resolveTargetEntity(player, 24.0, 22.0, ArtExecutionHandler::canSubjugateSaint);
+        if (target == null) {
             notify(player, "notice.penglai.xushen.no_target");
             return false;
         }
@@ -2390,7 +2562,7 @@ public final class ArtExecutionHandler {
         ArtEffectEntity chain = ArtVfxProfiles.spawn(player.serverLevel(), player, PenglaiArtRegistry.XUSHEN_SHU, ArtTier.SPECIAL_SECRET,
                 player.position().add(0.0, 1.2, 0.0), 0.0F);
         chain.setTargetEntityUuid(target.getUUID());
-        chain.setTargetPos(target.position().add(0.0, target.getBbHeight() * 0.5, 0.0));
+        chain.setTargetPos(ArtTargetResolver.getTargetCenter(target));
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.EVOKER_CAST_SPELL, SoundSource.PLAYERS, 0.9F, 0.7F);
         return true;
@@ -2512,77 +2684,147 @@ public final class ArtExecutionHandler {
         target.hurtMarked = true;
     }
 
+    private static boolean noTarget(ServerPlayer player) {
+        CultivationService.sendNotice(player, PenglaiNetwork.NoticeKind.INFO,
+                Component.translatable("notice.penglai.art.no_target"));
+        player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.45F, 0.75F);
+        return false;
+    }
+
+    private static void emitHitConfirm(ServerPlayer player) {
+        player.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.22F, 1.85F);
+    }
+
     private static Vec3 flattenLook(Vec3 look) {
-        Vec3 flat = new Vec3(look.x, 0.0, look.z);
-        return flat.lengthSqr() < 1.0E-4 ? new Vec3(0.0, 0.0, 1.0) : flat.normalize();
+        return ArtTargetResolver.flattenLook(look);
     }
 
     private static LivingEntity raycastLiving(ServerPlayer player, double range) {
-        Vec3 eye = player.getEyePosition();
-        Vec3 look = player.getLookAngle().normalize();
-        Vec3 end = eye.add(look.scale(range));
-        AABB search = player.getBoundingBox().expandTowards(look.scale(range)).inflate(2.5);
-        LivingEntity best = null;
-        double bestDist = range + 1.0;
-        for (LivingEntity e : player.serverLevel().getEntitiesOfClass(LivingEntity.class, search,
-                ent -> ent.isAlive() && !ArtDamageHelper.isFriendlyTarget(player, ent))) {
-            AABB box = e.getBoundingBox().inflate(0.8);
-            Optional<Vec3> hit = box.clip(eye, end);
-            if (hit.isPresent()) {
-                double d = hit.get().distanceTo(eye);
-                if (d < bestDist) {
-                    bestDist = d;
-                    best = e;
+        return ArtTargetResolver.resolveTargetEntity(player, range, ArtTargetResolver.DEFAULT_CONE_HALF_ANGLE_DEG);
+    }
+
+    private static Vec3 raycastPoint(ServerPlayer player, double range) {
+        return ArtTargetResolver.resolveGroundTargetPoint(player, range,
+                ArtTargetResolver.DEFAULT_GROUND_SNAP_RADIUS, ArtTargetResolver.DEFAULT_CONE_HALF_ANGLE_DEG);
+    }
+
+    private static Vec3 targetPointOrLook(ServerPlayer player, double range) {
+        return targetPointOrLook(player, range, ArtTargetResolver.DEFAULT_GROUND_SNAP_RADIUS);
+    }
+
+    private static Vec3 targetPointOrLook(ServerPlayer player, double range, double snapRadius) {
+        return ArtTargetResolver.resolveGroundTargetPoint(player, range, snapRadius, ArtTargetResolver.DEFAULT_CONE_HALF_ANGLE_DEG);
+    }
+
+    private static Vec3 findSafeStep(ServerPlayer player, Vec3 origin, Vec3 dir, double maxDist) {
+        return ArtTargetResolver.findSafeStep(player, origin, dir, maxDist);
+    }
+
+    private static Vec3 resolveSmartDashDest(ServerPlayer player, double range, double coneDeg,
+                                             double maxDist, double offsetBehind) {
+        Vec3 origin = player.position();
+        ArtTargetResolver.AimSolution aim = ArtTargetResolver.resolveAimDirection(player, origin, range, coneDeg, true);
+        if (aim.target() != null) {
+            double dist = aim.target().position().subtract(origin).horizontalDistance();
+            if (dist >= 1.5 && dist <= maxDist + 1.5) {
+                double desiredDist = Mth.clamp(dist + offsetBehind, 0.5, maxDist + 1.5);
+                return findSafeStep(player, origin, aim.direction(), desiredDist);
+            }
+        }
+        return findSafeStep(player, origin, aim.direction(), maxDist);
+    }
+
+    private static Vec3 pickSmartZoneStrike(ServerLevel level, ServerPlayer owner, Vec3 center,
+                                            double domainR, int perTargetCap, int waveIndex,
+                                            double jitterRange, java.util.Map<UUID, Integer> hitsMap) {
+        List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class,
+                new AABB(center.x - domainR, center.y - 6.0, center.z - domainR,
+                        center.x + domainR, center.y + 8.0, center.z + domainR),
+                e -> {
+                    if (!ArtTargetResolver.isSoftLockable(ArtTargetResolver.classifyTarget(owner, e))) {
+                        return false;
+                    }
+                    double dx = e.getX() - center.x;
+                    double dz = e.getZ() - center.z;
+                    return dx * dx + dz * dz <= domainR * domainR
+                            && hitsMap.getOrDefault(e.getUUID(), 0) < perTargetCap;
+                });
+        if (!candidates.isEmpty() && (waveIndex == 1 || level.random.nextFloat() < 0.80F)) {
+            int minHits = Integer.MAX_VALUE;
+            for (LivingEntity c : candidates) {
+                minHits = Math.min(minHits, hitsMap.getOrDefault(c.getUUID(), 0));
+            }
+            java.util.List<LivingEntity> leastHit = new java.util.ArrayList<>();
+            for (LivingEntity c : candidates) {
+                if (hitsMap.getOrDefault(c.getUUID(), 0) == minHits) {
+                    leastHit.add(c);
                 }
+            }
+            LivingEntity chosen = leastHit.get(level.random.nextInt(leastHit.size()));
+            double jx = (level.random.nextDouble() * 2.0 - 1.0) * jitterRange;
+            double jz = (level.random.nextDouble() * 2.0 - 1.0) * jitterRange;
+            return new Vec3(chosen.getX() + jx, chosen.getY(), chosen.getZ() + jz);
+        }
+        double ang = level.random.nextDouble() * Mth.TWO_PI;
+        double r = Math.sqrt(level.random.nextDouble()) * Math.max(1.0, domainR - 1.0);
+        double sx = center.x + Math.cos(ang) * r;
+        double sz = center.z + Math.sin(ang) * r;
+        double gy = ArtTargetResolver.resolveGroundY(level, sx, center.y + 2.5, sz,
+                ArtTargetResolver.GROUND_SEARCH_DOWN_BLOCKS, ArtTargetResolver.GROUND_SEARCH_UP_BLOCKS, center.y);
+        return new Vec3(sx, gy, sz);
+    }
+
+    private static LivingEntity pickNearestHostileInRadius(ServerLevel level, ServerPlayer owner,
+                                                           Vec3 center, double radius, Set<UUID> exclude) {
+        AABB box = new AABB(center.x - radius, center.y - 6.0, center.z - radius,
+                center.x + radius, center.y + 6.0, center.z + radius);
+        double rSq = radius * radius;
+        LivingEntity best = null;
+        double bestSq = rSq;
+        for (LivingEntity cand : level.getEntitiesOfClass(LivingEntity.class, box,
+                e -> !exclude.contains(e.getUUID())
+                        && ArtTargetResolver.isSoftLockable(ArtTargetResolver.classifyTarget(owner, e)))) {
+            double dSq = cand.distanceToSqr(center);
+            if (dSq < bestSq) {
+                bestSq = dSq;
+                best = cand;
             }
         }
         return best;
     }
 
-    private static Vec3 raycastPoint(ServerPlayer player, double range) {
-        Vec3 eye = player.getEyePosition();
-        Vec3 end = eye.add(player.getLookAngle().normalize().scale(range));
-        BlockHitResult hit = player.level().clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-        if (hit.getType() == HitResult.Type.BLOCK) {
-            return Vec3.atBottomCenterOf(hit.getBlockPos().above());
-        }
-        return end;
-    }
-
-    private static Vec3 targetPointOrLook(ServerPlayer player, double range) {
-        LivingEntity target = raycastLiving(player, range);
-        return target != null ? target.position() : raycastPoint(player, range);
-    }
-
-    private static Vec3 findSafeStep(ServerPlayer player, Vec3 origin, Vec3 dir, double maxDist) {
-        Vec3 eye = player.getEyePosition();
-        Vec3 end = eye.add(dir.scale(maxDist));
-        BlockHitResult hit = player.level().clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-        Vec3 candidate = hit.getType() == HitResult.Type.BLOCK
-                ? hit.getLocation().subtract(dir.scale(0.8))
-                : origin.add(dir.scale(maxDist));
-        BlockPos bp = BlockPos.containing(candidate);
-        for (int dy = 0; dy <= 2; dy++) {
-            BlockPos check = bp.above(dy);
-            if (player.level().getBlockState(check).getCollisionShape(player.level(), check).isEmpty()
-                    && player.level().getBlockState(check.above()).getCollisionShape(player.level(), check.above()).isEmpty()) {
-                return Vec3.atBottomCenterOf(check);
-            }
-        }
-        return candidate;
-    }
-
     private static List<LivingEntity> nearbyEnemies(ServerLevel level, ServerPlayer owner, Vec3 center, double radius) {
+        return nearbyEnemiesTall(level, owner, center, radius, 5.0);
+    }
+
+    private static List<LivingEntity> nearbyEnemiesTall(ServerLevel level, ServerPlayer owner, Vec3 center,
+                                                        double radius, double aboveHeight) {
         AABB box = new AABB(center.x - radius, center.y - 3.5, center.z - radius,
-                center.x + radius, center.y + 4.5, center.z + radius);
+                center.x + radius, center.y + aboveHeight, center.z + radius);
         double rSq = radius * radius;
         return level.getEntitiesOfClass(LivingEntity.class, box, e -> {
-            if (!e.isAlive() || ArtDamageHelper.isFriendlyTarget(owner, e)) {
+            if (!ArtTargetResolver.isValidAoETarget(owner, e)) {
                 return false;
             }
             double dx = e.getX() - center.x;
             double dz = e.getZ() - center.z;
             return dx * dx + dz * dz <= rSq;
         });
+    }
+
+    private static List<LivingEntity> nearbyEnemiesAlongSegment(ServerLevel level, ServerPlayer owner,
+                                                                Vec3 prev, Vec3 next, double radius, double halfHeight) {
+        AABB box = new AABB(prev, next).inflate(radius + 1.0, halfHeight + 1.0, radius + 1.0);
+        List<LivingEntity> found = level.getEntitiesOfClass(LivingEntity.class, box, e -> {
+            if (!ArtTargetResolver.isValidAoETarget(owner, e)) {
+                return false;
+            }
+            return ArtTargetResolver.isSegmentHit(prev, next, e, radius, halfHeight);
+        });
+        if (found.size() > 1) {
+            found.sort(java.util.Comparator.comparingDouble(e ->
+                    ArtTargetResolver.closestParamOnSegment(prev, next, ArtTargetResolver.getTargetCenter(e))));
+        }
+        return found;
     }
 }

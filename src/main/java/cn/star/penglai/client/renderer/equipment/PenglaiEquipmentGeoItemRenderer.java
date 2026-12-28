@@ -41,80 +41,81 @@ public final class PenglaiEquipmentGeoItemRenderer<T extends Item & GeoItem> ext
             float fpPitchX, float fpYawY, float fpRollZ,
             float fpScale,
             float tpX, float tpY, float tpZ,
-            float tpPitchX, float tpYawY,
+            float tpPitchX, float tpYawY, float tpRollZ,
             float tpScale,
             float groundY, float groundScale
     ) {
     }
 
-    // 依各装备 .geo.json 实测包围盒与握柄位置逐件归一化；3P HAND 空间已含原版 XP(-90)+YP(180)
+    // V4 刚性几何约定：握持中心严格在 (0,0,0)；近战/弓/杖主轴 +Y，扁面 YZ，锋口/弓背/枝头 -Z，刀背/弓弦 +Z；
+    // 扇/盾在 XY，盾面 -Z。站立手持 ArmPose.ITEM 下 rightArm.xRot=-18°，hand+Y 已前抬 +18°、hand+Z 为上。
     private static final Map<String, HandPoseSpec> ITEM_SPECS = Map.ofEntries(
-            // Y:[-10.8, 22.3] 长 33.1u
+            // Y:[-5.5, 19.5] 25u
             Map.entry("qingfeng_spirit_sword", new HandPoseSpec(
-                    0.30F, -0.28F, -0.26F, -8.0F, 90.0F, 26.0F, 0.56F,
-                    0.0F, -0.02F, 0.04F, 62.0F, 90.0F, 0.78F,
-                    0.18F, 0.52F)),
-            // Y:[-9.4, 18.5] 长 28.0u，宽刃在 XY 平面，YP(90) 竖立劈砍面
-            Map.entry("liekong_heavy_axe", new HandPoseSpec(
-                    0.25F, -0.06F, -0.22F, -8.0F, 76.0F, 26.0F, 0.62F,
-                    0.0F, -0.02F, 0.04F, 60.0F, 90.0F, 0.78F,
-                    0.20F, 0.52F)),
-            // Y:[-13.7, 23.5] 长 37.2u
-            Map.entry("liuyun_halberd", new HandPoseSpec(
-                    0.26F, -0.10F, -0.26F, -8.0F, 78.0F, 26.0F, 0.56F,
-                    0.0F, -0.02F, 0.05F, 64.0F, 90.0F, 0.66F,
-                    0.18F, 0.46F)),
-            // Y:[-7.9, 18.5] 长 26.4u，扇面在 XY 平面，YP(35) 斜展朝前
-            Map.entry("qianhe_feather_fan", new HandPoseSpec(
-                    0.26F, -0.08F, -0.24F, -10.0F, 18.0F, 18.0F, 0.56F,
-                    0.02F, 0.0F, 0.04F, 72.0F, 35.0F, 0.76F,
-                    0.18F, 0.54F)),
-            // Y:[-6.7, 35.2] 长 41.9u
+                    0.22F, -0.10F, -0.26F, -20.0F, 22.0F, -6.0F, 0.54F,
+                    0.0F, 0.0F, 0.0F, 22.0F, 0.0F, 0.0F, 0.80F,
+                    0.22F, 0.56F)),
+            // Y:[-6.0, 21.0] 27u
             Map.entry("huangyan_spirit_sword", new HandPoseSpec(
-                    0.28F, -0.18F, -0.26F, -8.0F, 76.0F, 26.0F, 0.48F,
-                    0.0F, -0.03F, 0.04F, 62.0F, 90.0F, 0.60F,
-                    0.16F, 0.44F)),
-            // Y:[-6.7, 43.3] 长 50.0u
+                    0.22F, -0.10F, -0.26F, -20.0F, 22.0F, -6.0F, 0.52F,
+                    0.0F, 0.0F, 0.0F, 24.0F, 0.0F, 0.0F, 0.76F,
+                    0.22F, 0.54F)),
+            // Y:[-6.0, 22.0] 28u
             Map.entry("zhenlong_yuangu_sword", new HandPoseSpec(
-                    0.28F, -0.20F, -0.26F, -8.0F, 76.0F, 26.0F, 0.44F,
-                    0.0F, -0.03F, 0.04F, 62.0F, 90.0F, 0.50F,
-                    0.14F, 0.38F)),
-            // Y:[-4.6, 27.0] 长 31.6u
+                    0.22F, -0.12F, -0.26F, -20.0F, 22.0F, -6.0F, 0.50F,
+                    0.0F, 0.0F, 0.0F, 24.0F, 0.0F, 0.0F, 0.74F,
+                    0.22F, 0.52F)),
+            // Y:[-5.5, 21.5] 27u，单刃朝 -Z，tpYawY=0 使锋口朝前下方劈砍面
             Map.entry("wushang_bian_blade", new HandPoseSpec(
-                    0.30F, -0.28F, -0.26F, -8.0F, 90.0F, 26.0F, 0.50F,
-                    0.0F, -0.02F, 0.04F, 60.0F, 90.0F, 0.68F,
-                    0.18F, 0.50F)),
-            // Y:[-14.5, 22.2] 长 36.7u，X:[-10.1, 10.1] 宽冠，近竖直高举防拖地
+                    0.22F, -0.10F, -0.26F, -20.0F, 24.0F, -6.0F, 0.53F,
+                    0.0F, 0.0F, 0.0F, 24.0F, 0.0F, 0.0F, 0.78F,
+                    0.22F, 0.54F)),
+            // Y:[-6.5, 17.5] 24u，主斧刃朝 -Z
+            Map.entry("liekong_heavy_axe", new HandPoseSpec(
+                    0.22F, -0.06F, -0.28F, -22.0F, 24.0F, -6.0F, 0.55F,
+                    0.0F, 0.0F, 0.0F, 20.0F, 0.0F, 0.0F, 0.82F,
+                    0.24F, 0.56F)),
+            // Y:[-9.0, 22.0] 31u，月牙侧刃朝 -Z
+            Map.entry("liuyun_halberd", new HandPoseSpec(
+                    0.22F, -0.08F, -0.28F, -22.0F, 24.0F, -6.0F, 0.48F,
+                    0.0F, 0.0F, 0.0F, 26.0F, 0.0F, 0.0F, 0.72F,
+                    0.28F, 0.50F)),
+            // Y:[-8.0, 20.0] 28u，枝头前探 -Z，3P 抬升至 74° 威严拄持
             Map.entry("shenliu_branch_staff", new HandPoseSpec(
-                    0.26F, -0.08F, -0.26F, -14.0F, 30.0F, 10.0F, 0.50F,
-                    0.02F, 0.0F, 0.06F, 80.0F, 35.0F, 0.62F,
-                    0.22F, 0.46F)),
-            // X:[-9.5, 9.5] Y:[-7.3, 7.3] Z:[-6.1, 0.5] 盾面在 -Z，XP(+90) 立起正朝前方
-            Map.entry("xuanwu_zhenyue_shield", new HandPoseSpec(
-                    0.28F, -0.04F, -0.26F, 2.0F, 152.0F, 0.0F, 0.54F,
-                    0.08F, 0.02F, 0.08F, 90.0F, -24.0F, 0.66F,
-                    0.25F, 0.50F)),
-            // Y:[-5.8, 11.3] 瓶口朝 +Y，XP(+90) 竖立托于掌心
-            Map.entry("qinglian_pure_vase", new HandPoseSpec(
-                    0.24F, 0.02F, -0.22F, 8.0F, 20.0F, 0.0F, 0.58F,
-                    0.0F, 0.02F, 0.20F, 90.0F, 15.0F, 0.56F,
-                    0.20F, 0.52F)),
-            // Y:[-13.6, 1.8] 钟身向下垂 13.6u，HAND +Z(上) 抬升 0.42F 防切大腿
-            Map.entry("qingming_immortal_bell", new HandPoseSpec(
-                    0.24F, 0.28F, -0.24F, 0.0F, 20.0F, 0.0F, 0.48F,
-                    0.0F, 0.04F, 0.42F, 90.0F, 15.0F, 0.48F,
-                    0.46F, 0.48F)),
-            // Y:[-15.5, 15.5] star_arrow X:[-8.8, 13.9] 箭尖在 +X，YP(+90) 左右手均指向正前
+                    0.22F, -0.10F, -0.28F, -16.0F, 18.0F, -4.0F, 0.50F,
+                    0.02F, 0.02F, 0.04F, 56.0F, 0.0F, 0.0F, 0.76F,
+                    0.26F, 0.52F)),
+            // Y:[-10.5, 10.5] YZ 面，弓背与箭尖严格朝 -Z，弓弦在 +Z；3P 扣紧拳前沿且弦居臂外
             Map.entry("luoxing_spirit_bow", new HandPoseSpec(
-                    0.22F, -0.08F, -0.22F, -8.0F, 92.0F, 0.0F, 0.54F,
-                    0.0F, 0.06F, 0.06F, 98.0F, 90.0F, 0.64F,
-                    0.26F, 0.48F))
+                    0.20F, 0.13F, -0.28F, -6.0F, 8.0F, 0.0F, 0.48F,
+                    0.06F, 0.06F, 0.02F, 72.0F, 0.0F, 0.0F, 0.76F,
+                    0.35F, 0.54F)),
+            // Y:[-3.5, 13.5] XY 面展开；1P fpYawY 取负令扇面正对玩家
+            Map.entry("qianhe_feather_fan", new HandPoseSpec(
+                    0.20F, -0.02F, -0.26F, -12.0F, -22.0F, -6.0F, 0.54F,
+                    0.04F, 0.02F, 0.04F, 48.0F, 24.0F, 0.0F, 0.78F,
+                    0.18F, 0.58F)),
+            // X:[-6,6] Y:[-8,8] XY 面，玄武盾面朝 -Z，贴拳护臂零细缝
+            Map.entry("xuanwu_zhenyue_shield", new HandPoseSpec(
+                    0.24F, -0.02F, -0.28F, -4.0F, 20.0F, 0.0F, 0.50F,
+                    0.10F, 0.06F, 0.06F, 72.0F, -16.0F, 0.0F, 0.72F,
+                    0.28F, 0.56F)),
+            // X/Z:[-2.7,2.7] Y:[-3.8,9.55] 瓶口朝 +Y，稳托掌心前侧
+            Map.entry("qinglian_pure_vase", new HandPoseSpec(
+                    0.20F, 0.02F, -0.26F, -6.0F, 16.0F, 0.0F, 0.52F,
+                    0.02F, 0.08F, 0.16F, 72.0F, 15.0F, 0.0F, 0.62F,
+                    0.18F, 0.56F)),
+            // X/Z:[-4.5,4.5] Y:[-10.9,2] 提环咬入拳底零细缝且防穿腿
+            Map.entry("qingming_immortal_bell", new HandPoseSpec(
+                    0.20F, 0.26F, -0.28F, -6.0F, 16.0F, 0.0F, 0.40F,
+                    0.04F, 0.06F, 0.04F, 72.0F, 12.0F, 0.0F, 0.58F,
+                    0.38F, 0.52F))
     );
 
     private static final HandPoseSpec DEFAULT_WEAPON_SPEC = new HandPoseSpec(
-            0.24F, -0.26F, -0.22F, -24.0F, 90.0F, 12.0F, 0.58F,
-            0.0F, -0.02F, 0.04F, 62.0F, 90.0F, 0.72F,
-            0.18F, 0.50F);
+            0.22F, -0.10F, -0.26F, -20.0F, 22.0F, -6.0F, 0.52F,
+            0.0F, 0.0F, 0.0F, 24.0F, 0.0F, 0.0F, 0.76F,
+            0.22F, 0.54F);
 
     private final String itemId;
     private final DisplayProfile profile;
@@ -185,26 +186,31 @@ public final class PenglaiEquipmentGeoItemRenderer<T extends Item & GeoItem> ext
     }
 
     private void applyDisplayTransform(ItemDisplayContext ctx, PoseStack poseStack) {
-        boolean isBow = profile == DisplayProfile.BOW;
         switch (ctx) {
-            case FIRST_PERSON_RIGHT_HAND -> applyFirstPerson(poseStack, false, isBow);
-            case FIRST_PERSON_LEFT_HAND -> applyFirstPerson(poseStack, true, isBow);
-            case THIRD_PERSON_RIGHT_HAND -> applyThirdPerson(poseStack, false, isBow);
-            case THIRD_PERSON_LEFT_HAND -> applyThirdPerson(poseStack, true, isBow);
+            case FIRST_PERSON_RIGHT_HAND -> applyFirstPerson(poseStack, false);
+            case FIRST_PERSON_LEFT_HAND -> applyFirstPerson(poseStack, true);
+            case THIRD_PERSON_RIGHT_HAND -> applyThirdPerson(poseStack, false);
+            case THIRD_PERSON_LEFT_HAND -> applyThirdPerson(poseStack, true);
             case GROUND -> {
                 poseStack.translate(0.0F, spec.groundY, 0.0F);
                 poseStack.scale(spec.groundScale, spec.groundScale, spec.groundScale);
             }
             case FIXED -> {
+                // 新版刃面/弓面在 YZ 平面：先 ZP(-45) 再 YP(90) 使完整轮廓斜置朝向展示框正前方
                 if (profile == DisplayProfile.SWORD || profile == DisplayProfile.AXE
                         || profile == DisplayProfile.HALBERD || profile == DisplayProfile.STAFF) {
                     poseStack.mulPose(Axis.ZP.rotationDegrees(-45.0F));
+                    poseStack.mulPose(Axis.YP.rotationDegrees(90.0F));
+                } else if (profile == DisplayProfile.BOW) {
+                    poseStack.mulPose(Axis.YP.rotationDegrees(90.0F));
+                } else if (profile == DisplayProfile.SHIELD) {
+                    poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
                 }
-                float s = Math.min(0.64F, spec.tpScale * 0.90F);
+                float s = Math.min(0.68F, spec.tpScale * 0.88F);
                 poseStack.scale(s, s, s);
             }
             case HEAD -> {
-                float yOff = profile == DisplayProfile.BELL ? 0.68F : 0.35F;
+                float yOff = profile == DisplayProfile.BELL ? 0.62F : 0.35F;
                 poseStack.translate(0.0F, yOff, 0.0F);
                 poseStack.scale(0.60F, 0.60F, 0.60F);
             }
@@ -212,11 +218,11 @@ public final class PenglaiEquipmentGeoItemRenderer<T extends Item & GeoItem> ext
         }
     }
 
-    private void applyFirstPerson(PoseStack poseStack, boolean left, boolean isBow) {
+    private void applyFirstPerson(PoseStack poseStack, boolean left) {
         poseStack.translate(left ? -spec.fpX : spec.fpX, spec.fpY, spec.fpZ);
-        // 箭尖沿 +X：左右手均需 YP(+90° 左右) 才能指向屏幕 -Z 前方，不可取负
-        float yaw = isBow ? (left ? 88.0F : spec.fpYawY) : (left ? -spec.fpYawY : spec.fpYawY);
-        poseStack.mulPose(Axis.YP.rotationDegrees(yaw));
+        if (spec.fpYawY != 0.0F) {
+            poseStack.mulPose(Axis.YP.rotationDegrees(left ? -spec.fpYawY : spec.fpYawY));
+        }
         if (spec.fpPitchX != 0.0F) {
             poseStack.mulPose(Axis.XP.rotationDegrees(spec.fpPitchX));
         }
@@ -226,11 +232,17 @@ public final class PenglaiEquipmentGeoItemRenderer<T extends Item & GeoItem> ext
         poseStack.scale(spec.fpScale, spec.fpScale, spec.fpScale);
     }
 
-    private void applyThirdPerson(PoseStack poseStack, boolean left, boolean isBow) {
+    private void applyThirdPerson(PoseStack poseStack, boolean left) {
         poseStack.translate(left ? -spec.tpX : spec.tpX, spec.tpY, spec.tpZ);
-        poseStack.mulPose(Axis.XP.rotationDegrees(spec.tpPitchX));
-        float yaw = isBow ? spec.tpYawY : (left ? -spec.tpYawY : spec.tpYawY);
-        poseStack.mulPose(Axis.YP.rotationDegrees(yaw));
+        if (spec.tpPitchX != 0.0F) {
+            poseStack.mulPose(Axis.XP.rotationDegrees(spec.tpPitchX));
+        }
+        if (spec.tpYawY != 0.0F) {
+            poseStack.mulPose(Axis.YP.rotationDegrees(left ? -spec.tpYawY : spec.tpYawY));
+        }
+        if (spec.tpRollZ != 0.0F) {
+            poseStack.mulPose(Axis.ZP.rotationDegrees(left ? -spec.tpRollZ : spec.tpRollZ));
+        }
         poseStack.scale(spec.tpScale, spec.tpScale, spec.tpScale);
     }
 }

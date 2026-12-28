@@ -18,8 +18,11 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
@@ -28,6 +31,8 @@ import software.bernie.geckolib.animation.AnimationController;
 import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -101,6 +106,16 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
     private final Map<UUID, Integer> perTargetHits = new HashMap<>();
     private final AnimatableInstanceCache animCache = GeckoLibUtil.createInstanceCache(this);
     public boolean v3BurstTriggered = false;
+
+    // 服务端逻辑战斗参数，与客户端宏大渲染 DATA_RADIUS 解耦
+    private float combatRadius = 0.0F;
+    private float combatHalfHeight = 2.5F;
+    private float homingMaxTurnDeg = 0.0F;
+    private float homingAcquireRange = 0.0F;
+    private boolean homingHorizontalOnly = false;
+    private int hitSoundThrottleTick = -10;
+    private long hitConfirmThrottleTick = -10;
+    private int hitBurstCountThisTick = 0;
 
     public ArtEffectEntity(EntityType<? extends ArtEffectEntity> type, Level level) {
         super(type, level);
@@ -417,6 +432,65 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
         this.wardHp = wardHp;
     }
 
+    public ArtEffectEntity configureCombatBounds(float combatRadius, float combatHalfHeight) {
+        this.combatRadius = combatRadius;
+        this.combatHalfHeight = Math.max(0.5F, combatHalfHeight);
+        return this;
+    }
+
+    public ArtEffectEntity configureHoming(UUID targetUuid, float maxTurnDeg, float acquireRange, boolean horizontalOnly) {
+        this.targetEntityUuid = targetUuid;
+        this.homingMaxTurnDeg = Math.max(0.0F, maxTurnDeg);
+        this.homingAcquireRange = Math.max(0.0F, acquireRange);
+        this.homingHorizontalOnly = horizontalOnly;
+        return this;
+    }
+
+    public float effectiveCombatRadius() {
+        if (this.combatRadius > 0.0F) {
+            return this.combatRadius;
+        }
+        return switch (getEffectKind()) {
+            case "shenhuo_plume" -> 1.55F;
+            case "qingfeng_blade" -> 1.70F;
+            case "jiyi_wave" -> 2.60F;
+            case "luangu_wave" -> 3.40F;
+            case "lihuo_phoenix" -> 4.00F;
+            case "canghai_wave" -> 5.80F;
+            case "douzhan_seal" -> 5.50F;
+            case "liangyi_array" -> 8.50F;
+            case "qiutian_finger" -> 5.50F;
+            case "xuanbing_lotus" -> 3.20F;
+            case "jiuxiao_cloud" -> 12.50F;
+            case "xinghe_dome" -> 11.50F;
+            case "qinglian_sanctuary" -> 11.00F;
+            case "lihuo_trail" -> 2.40F;
+            case "xinghe_sword" -> 3.20F;
+            default -> Math.min(getRadius(), 10.0F);
+        };
+    }
+
+    public float effectiveCombatHalfHeight() {
+        if (this.combatRadius > 0.0F) {
+            return this.combatHalfHeight;
+        }
+        return switch (getEffectKind()) {
+            case "shenhuo_plume" -> 1.8F;
+            case "qingfeng_blade" -> 1.9F;
+            case "jiyi_wave" -> 2.6F;
+            case "luangu_wave" -> 3.0F;
+            case "lihuo_phoenix" -> 3.5F;
+            case "canghai_wave" -> 5.8F;
+            case "douzhan_seal" -> 4.5F;
+            case "liangyi_array" -> 5.0F;
+            case "qiutian_finger" -> 6.0F;
+            case "xuanbing_lotus" -> 3.5F;
+            case "jiuxiao_cloud", "xinghe_dome" -> 12.0F;
+            case "qinglian_sanctuary" -> 6.0F;
+            default -> 3.5F;
+        };
+    }
+
     public float getProgress(float partialTick) {
         int dur = Math.max(1, getDurationTicks());
         return Mth.clamp((this.tickCount + partialTick) / dur, 0.0F, 1.0F);
@@ -476,10 +550,11 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
             return null;
         }
         Entity e = level.getServer().getPlayerList().getPlayer(ownerUuid);
-        return e instanceof ServerPlayer sp && sp.isAlive() ? sp : null;
+        return e instanceof ServerPlayer sp && sp.isAlive() && sp.serverLevel() == level ? sp : null;
     }
 
     private void tickServerLogic(ServerLevel level, ServerPlayer owner) {
+        hitBurstCountThisTick = 0;
         String kind = getEffectKind();
         switch (kind) {
             case "shenhuo_plume" -> tickProjectile(level, owner, false, true, false);
@@ -492,11 +567,15 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
             case "xuanshi_wall" -> tickXuanshiWall(level, owner);
             case "douzhan_seal" -> {
                 if (this.tickCount == 8) {
-                    float r = getRadius();
-                    for (LivingEntity t : findEnemies(level, owner, position(), r, 4.0)) {
-                        ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, true);
-                        Vec3 push = t.position().subtract(position()).normalize().scale(0.55);
-                        t.setDeltaMovement(push.x, 0.35, push.z);
+                    float r = effectiveCombatRadius();
+                    float h = effectiveCombatHalfHeight();
+                    for (LivingEntity t : findEnemies(level, owner, position(), r, h)) {
+                        if (ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, true)) {
+                            emitHitConfirm(level, owner);
+                        }
+                        Vec3 push = t.position().subtract(position());
+                        Vec3 dir = push.lengthSqr() < 1.0E-4 ? new Vec3(1.0, 0.0, 0.0) : push.normalize();
+                        t.setDeltaMovement(dir.x * 0.55, 0.35, dir.z * 0.55);
                         t.hurtMarked = true;
                         if (t.distanceToSqr(position()) <= 9.0) {
                             ArtDamageHelper.applyStun(t, 24, 12, 240);
@@ -508,9 +587,12 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
             case "liangyi_array" -> {
                 if (this.tickCount % 10 == 0 && actionTimer < 8) {
                     actionTimer++;
-                    float r = getRadius();
-                    for (LivingEntity t : findEnemies(level, owner, position(), r, 4.0)) {
-                        ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, true);
+                    float r = effectiveCombatRadius();
+                    float h = effectiveCombatHalfHeight();
+                    for (LivingEntity t : findEnemies(level, owner, position(), r, h)) {
+                        if (ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, true)) {
+                            emitHitConfirm(level, owner);
+                        }
                         t.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 25, 1, false, true, true));
                     }
                     level.playSound(null, getX(), getY(), getZ(), SoundEvents.TRIDENT_THROW.value(), SoundSource.PLAYERS, 0.35F, 1.35F);
@@ -518,9 +600,12 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
             }
             case "qiutian_finger" -> {
                 if (this.tickCount == 12) {
-                    float r = getRadius();
-                    for (LivingEntity t : findEnemies(level, owner, position(), r, 5.0)) {
-                        ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, true);
+                    float r = effectiveCombatRadius();
+                    float h = effectiveCombatHalfHeight();
+                    for (LivingEntity t : findEnemies(level, owner, position(), r, h)) {
+                        if (ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, true)) {
+                            emitHitConfirm(level, owner);
+                        }
                         ArtDamageHelper.applyGroundLock(t, 80);
                         ArtDamageHelper.applyStun(t, 30, 15, 240);
                         t.setDeltaMovement(t.getDeltaMovement().x * 0.2, -0.9, t.getDeltaMovement().z * 0.2);
@@ -544,9 +629,12 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
             }
             case "xuanbing_lotus" -> {
                 if (this.tickCount == 4) {
-                    float r = getRadius();
-                    for (LivingEntity t : findEnemies(level, owner, position(), r, 3.5)) {
-                        ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, true);
+                    float r = effectiveCombatRadius();
+                    float h = effectiveCombatHalfHeight();
+                    for (LivingEntity t : findEnemies(level, owner, position(), r, h)) {
+                        if (ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, true)) {
+                            emitHitConfirm(level, owner);
+                        }
                         t.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 2, false, true, true));
                     }
                     level.playSound(null, getX(), getY(), getZ(), SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 0.55F, 1.45F);
@@ -555,7 +643,7 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
             case "lihuo_phoenix" -> tickLihuoPhoenix(level, owner);
             case "lihuo_trail" -> {
                 if (this.tickCount % 15 == 0) {
-                    for (LivingEntity t : findEnemies(level, owner, position(), getRadius(), 2.5)) {
+                    for (LivingEntity t : findEnemies(level, owner, position(), effectiveCombatRadius(), effectiveCombatHalfHeight())) {
                         ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, false);
                         t.igniteForSeconds(2.0F);
                     }
@@ -573,11 +661,16 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
                 if (this.tickCount == 12 && targetEntityUuid != null) {
                     Entity target = level.getEntity(targetEntityUuid);
                     if (target instanceof LivingEntity living && living.isAlive()) {
+                        Vec3 hitCenter = ArtTargetResolver.getTargetCenter(living);
+                        setTargetPos(hitCenter);
                         float lostBonus = Math.min(ArtDamageHelper.isBossLike(living) ? 120.0F : 160.0F,
                                 (living.getMaxHealth() - living.getHealth()) * 0.10F);
-                        ArtDamageHelper.dealConceptualDamage(owner, living, baseDamage + lostBonus);
+                        if (ArtDamageHelper.dealConceptualDamage(owner, living, baseDamage + lostBonus)) {
+                            emitHitConfirm(level, owner);
+                        }
                         ArtDamageHelper.applyNoHeal(living, 160);
-                        level.playSound(null, living.getX(), living.getY(), living.getZ(), SoundEvents.END_PORTAL_SPAWN, SoundSource.PLAYERS, 0.5F, 1.8F);
+                        ArtVfxProfiles.burst(level, this.artId, hitCenter, 2.2F, 18);
+                        level.playSound(null, living.getX(), living.getY(), living.getZ(), SoundEvents.END_PORTAL_SPAWN, SoundSource.PLAYERS, 0.65F, 1.8F);
                     }
                 }
             }
@@ -585,12 +678,10 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
                 if (this.tickCount == 16) {
                     Vec3 a = position();
                     Vec3 b = getTargetPos();
-                    int steps = Math.max(4, (int) Math.ceil(a.distanceTo(b) / 2.0));
-                    for (int i = 0; i <= steps; i++) {
-                        Vec3 p = a.lerp(b, (double) i / steps);
-                        for (LivingEntity t : findEnemies(level, owner, p, 2.4, 3.5)) {
-                            if (hitEntities.add(t.getUUID())) {
-                                ArtDamageHelper.dealConceptualDamage(owner, t, baseDamage);
+                    for (LivingEntity t : findEnemiesAlongSegment(level, owner, a, b, 3.0, 4.5)) {
+                        if (hitEntities.add(t.getUUID())) {
+                            if (ArtDamageHelper.dealConceptualDamage(owner, t, baseDamage)) {
+                                emitHitConfirm(level, owner);
                             }
                         }
                     }
@@ -602,7 +693,7 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
             case "xinghe_dome" -> tickXingheDome(level, owner);
             case "xinghe_sword" -> {
                 if (this.tickCount == 8) {
-                    for (LivingEntity t : findEnemies(level, owner, position(), getRadius(), 3.5)) {
+                    for (LivingEntity t : findEnemies(level, owner, position(), effectiveCombatRadius(), 3.5)) {
                         int prev = perTargetHits.getOrDefault(t.getUUID(), 0);
                         if (prev < 1) {
                             perTargetHits.put(t.getUUID(), 1);
@@ -613,8 +704,9 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
             }
             case "qinglian_sanctuary" -> {
                 if (this.tickCount % 20 == 0) {
-                    float r = getRadius();
-                    for (LivingEntity t : findEnemies(level, owner, position(), r, 5.0)) {
+                    float r = effectiveCombatRadius();
+                    float h = effectiveCombatHalfHeight();
+                    for (LivingEntity t : findEnemies(level, owner, position(), r, h)) {
                         ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, true);
                         ArtDamageHelper.applyArmorBreak(t, 40, 0.30);
                     }
@@ -637,50 +729,181 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
         }
     }
 
+    private void steerVelocityTowardsTarget(ServerLevel level, ServerPlayer owner) {
+        if (homingMaxTurnDeg <= 0.0F || velocityVec.lengthSqr() < 1.0E-6) {
+            return;
+        }
+        LivingEntity target = null;
+        if (targetEntityUuid != null) {
+            Entity ent = level.getEntity(targetEntityUuid);
+            if (ent instanceof LivingEntity living && living.isAlive()
+                    && !ArtDamageHelper.isFriendlyTarget(owner, living)
+                    && living.distanceToSqr(this) <= 34.0 * 34.0) {
+                target = living;
+            } else {
+                targetEntityUuid = null;
+            }
+        }
+        if (target == null && homingAcquireRange > 0.0F && this.tickCount % 2 == 0) {
+            double speed = velocityVec.length();
+            Vec3 curDir = velocityVec.scale(1.0 / speed);
+            AABB search = getBoundingBox().inflate(homingAcquireRange);
+            double minDot = Math.cos(Math.toRadians(18.0));
+            double bestDistSq = homingAcquireRange * homingAcquireRange;
+            for (LivingEntity cand : level.getEntitiesOfClass(LivingEntity.class, search,
+                    e -> !hitEntities.contains(e.getUUID())
+                            && ArtTargetResolver.isSoftLockable(ArtTargetResolver.classifyTarget(owner, e)))) {
+                Vec3 to = ArtTargetResolver.getTargetCenter(cand).subtract(position());
+                if (homingHorizontalOnly) {
+                    to = new Vec3(to.x, 0.0, to.z);
+                }
+                double dSq = to.lengthSqr();
+                if (dSq < 1.0E-4 || dSq > bestDistSq) {
+                    continue;
+                }
+                double d = Math.sqrt(dSq);
+                if (curDir.dot(to.scale(1.0 / d)) >= minDot) {
+                    bestDistSq = dSq;
+                    target = cand;
+                    targetEntityUuid = cand.getUUID();
+                }
+            }
+        }
+        if (target == null) {
+            return;
+        }
+        double speed = velocityVec.length();
+        Vec3 curDir = velocityVec.scale(1.0 / speed);
+        Vec3 toTarget = ArtTargetResolver.getTargetCenter(target).subtract(position());
+        if (homingHorizontalOnly) {
+            toTarget = new Vec3(toTarget.x, 0.0, toTarget.z);
+        }
+        if (toTarget.lengthSqr() < 1.0E-4) {
+            return;
+        }
+        Vec3 desiredDir = toTarget.normalize();
+        double dot = Mth.clamp(curDir.dot(desiredDir), -1.0, 1.0);
+        // 超过 55° 视为已擦肩飞过，停止追踪防止原地绕圈
+        if (dot < 0.5735764) {
+            return;
+        }
+        double angleRad = Math.acos(dot);
+        double maxTurnRad = Math.toRadians(homingMaxTurnDeg);
+        Vec3 nextDir;
+        if (angleRad <= maxTurnRad) {
+            nextDir = desiredDir;
+        } else {
+            double t = maxTurnRad / angleRad;
+            double sinA = Math.sin(angleRad);
+            double w0 = Math.sin((1.0 - t) * angleRad) / sinA;
+            double w1 = Math.sin(t * angleRad) / sinA;
+            nextDir = curDir.scale(w0).add(desiredDir.scale(w1)).normalize();
+        }
+        velocityVec = nextDir.scale(speed);
+        setYRotDeg((float) (Mth.atan2(-nextDir.x, nextDir.z) * Mth.RAD_TO_DEG));
+        if (!homingHorizontalOnly) {
+            setXRotDeg((float) (Mth.atan2(-nextDir.y, Math.hypot(nextDir.x, nextDir.z)) * Mth.RAD_TO_DEG));
+        }
+    }
+
+    private Vec3 followGroundSlope(ServerLevel level, Vec3 next, double hoverOffset) {
+        double groundY = ArtTargetResolver.resolveGroundY(level, next.x, next.y + 0.5, next.z, 2, 2, next.y - hoverOffset);
+        double desiredY = groundY + hoverOffset;
+        double deltaY = Mth.clamp(desiredY - next.y, -0.45, 0.45);
+        return new Vec3(next.x, next.y + deltaY, next.z);
+    }
+
     private void tickProjectile(ServerLevel level, ServerPlayer owner, boolean weaponArt, boolean ignite, boolean pierceAll) {
-        Vec3 next = position().add(velocityVec);
+        steerVelocityTowardsTarget(level, owner);
+        Vec3 prev = position();
+        Vec3 next = prev.add(velocityVec);
+        boolean hitWall = false;
+        if (!pierceAll) {
+            BlockHitResult blockHit = level.clip(new ClipContext(prev, next,
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
+            if (blockHit.getType() == HitResult.Type.BLOCK) {
+                next = blockHit.getLocation();
+                hitWall = true;
+            }
+        }
         setPos(next.x, next.y, next.z);
-        for (LivingEntity t : findEnemies(level, owner, next, getRadius(), 2.0)) {
+        float combatR = effectiveCombatRadius();
+        float halfH = effectiveCombatHalfHeight();
+        String kind = getEffectKind();
+        for (LivingEntity t : findEnemiesAlongSegment(level, owner, prev, next, combatR, halfH)) {
             if (!hitEntities.add(t.getUUID())) {
                 continue;
             }
             boolean dealt = weaponArt
                     ? ArtDamageHelper.dealWeaponArtDamage(owner, t, baseDamage)
                     : ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, false);
-            if (dealt && ignite) {
-                t.igniteForSeconds(3.0F);
+            if (dealt) {
+                emitProjectileHitFeedback(level, owner, t, kind);
+                if (ignite) {
+                    t.igniteForSeconds(3.0F);
+                }
             }
             hitCount++;
             if (!pierceAll && hitCount >= 1) {
+                if ("shenhuo_plume".equals(kind)) {
+                    for (LivingEntity splash : findEnemies(level, owner, t.position(), 1.2, 1.8)) {
+                        if (splash != t && hitEntities.add(splash.getUUID())) {
+                            ArtDamageHelper.dealMagicDamage(owner, splash, baseDamage * 0.5F, false);
+                            splash.igniteForSeconds(2.0F);
+                        }
+                    }
+                }
                 discard();
                 return;
             }
         }
+        if (hitWall) {
+            if ("shenhuo_plume".equals(kind)) {
+                for (LivingEntity splash : findEnemies(level, owner, next, 1.8, 2.0)) {
+                    if (hitEntities.add(splash.getUUID())) {
+                        if (ArtDamageHelper.dealMagicDamage(owner, splash, baseDamage * 0.6F, false)) {
+                            emitProjectileHitFeedback(level, owner, splash, kind);
+                        }
+                        splash.igniteForSeconds(2.0F);
+                    }
+                }
+                ArtVfxProfiles.burst(level, this.artId, next, 1.4F, 10);
+            }
+            discard();
+        }
     }
 
     private void tickJiyiWave(ServerLevel level, ServerPlayer owner) {
-        Vec3 next = position().add(velocityVec);
+        steerVelocityTowardsTarget(level, owner);
+        Vec3 prev = position();
+        Vec3 next = prev.add(velocityVec);
         setPos(next.x, next.y, next.z);
-        for (LivingEntity t : findEnemies(level, owner, next, getRadius(), 2.6)) {
+        for (LivingEntity t : findEnemiesAlongSegment(level, owner, prev, next, effectiveCombatRadius(), effectiveCombatHalfHeight())) {
             if (!hitEntities.add(t.getUUID())) {
                 continue;
             }
             float decay = (float) Math.pow(0.7, Math.min(3, hitCount));
-            ArtDamageHelper.dealWeaponArtDamage(owner, t, baseDamage * decay);
+            if (ArtDamageHelper.dealWeaponArtDamage(owner, t, baseDamage * decay)) {
+                emitProjectileHitFeedback(level, owner, t, "jiyi_wave");
+            }
             hitCount++;
         }
     }
 
     private void tickLuanguWave(ServerLevel level, ServerPlayer owner) {
-        Vec3 next = position().add(velocityVec);
+        steerVelocityTowardsTarget(level, owner);
+        Vec3 prev = position();
+        Vec3 next = followGroundSlope(level, prev.add(velocityVec), 0.6);
         setPos(next.x, next.y, next.z);
-        for (LivingEntity t : findEnemies(level, owner, next, getRadius(), 3.2)) {
+        for (LivingEntity t : findEnemiesAlongSegment(level, owner, prev, next, effectiveCombatRadius(), effectiveCombatHalfHeight())) {
             if (!hitEntities.add(t.getUUID())) {
                 continue;
             }
-            ArtDamageHelper.dealWeaponArtDamage(owner, t, baseDamage);
+            if (ArtDamageHelper.dealWeaponArtDamage(owner, t, baseDamage)) {
+                emitProjectileHitFeedback(level, owner, t, "luangu_wave");
+            }
             ArtDamageHelper.applyStun(t, 40, 20, 240);
-            Vec3 push = velocityVec.normalize().scale(0.65);
+            Vec3 push = velocityVec.lengthSqr() > 1.0E-6 ? velocityVec.normalize().scale(0.65) : new Vec3(0.0, 0.0, 0.65);
             t.setDeltaMovement(push.x, 0.35, push.z);
             t.hurtMarked = true;
         }
@@ -704,25 +927,72 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
     }
 
     private void tickLihuoPhoenix(ServerLevel level, ServerPlayer owner) {
-        Vec3 next = position().add(velocityVec);
+        steerVelocityTowardsTarget(level, owner);
+        Vec3 prev = position();
+        Vec3 next = followGroundSlope(level, prev.add(velocityVec), 1.2);
         setPos(next.x, next.y, next.z);
         if (this.tickCount % 5 == 0 && getProgress(0.0F) <= 0.70F) {
+            double gy = ArtTargetResolver.resolveGroundY(level, getX(), getY() + 0.5, getZ(), 6, 2, getY());
             ArtEffectEntity trail = spawn(level, owner, "lihuo_trail", ArtTier.HUALONG_HIGH,
-                    new Vec3(getX(), getY(), getZ()), 2.4F, 1.0F, 24, 0xFFE6531E, baseDamage * 0.28F);
+                    new Vec3(getX(), gy, getZ()), 2.4F, 1.0F, 24, 0xFFE6531E, baseDamage * 0.28F);
             trail.setYRotDeg(getYRotDeg());
         }
-        for (LivingEntity t : findEnemies(level, owner, next, getRadius(), 3.2)) {
+        for (LivingEntity t : findEnemiesAlongSegment(level, owner, prev, next, effectiveCombatRadius(), effectiveCombatHalfHeight())) {
             if (!hitEntities.add(t.getUUID())) {
                 continue;
             }
-            ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, true);
+            if (ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, true)) {
+                emitProjectileHitFeedback(level, owner, t, "lihuo_phoenix");
+            }
             t.igniteForSeconds(4.0F);
         }
     }
 
+    private Vec3 pickDomainStrikePoint(ServerLevel level, ServerPlayer owner, double domainR, int perTargetCap,
+                                       int waveIndex, double jitterRange) {
+        List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class,
+                new AABB(getX() - domainR, getY() - 12.0, getZ() - domainR,
+                        getX() + domainR, getY() + 12.0, getZ() + domainR),
+                e -> {
+                    if (!ArtTargetResolver.isSoftLockable(ArtTargetResolver.classifyTarget(owner, e))) {
+                        return false;
+                    }
+                    double dx = e.getX() - getX();
+                    double dz = e.getZ() - getZ();
+                    return dx * dx + dz * dz <= domainR * domainR
+                            && perTargetHits.getOrDefault(e.getUUID(), 0) < perTargetCap;
+                });
+
+        if (!candidates.isEmpty() && (waveIndex == 1 || level.random.nextFloat() < 0.80F)) {
+            int minHits = Integer.MAX_VALUE;
+            for (LivingEntity c : candidates) {
+                minHits = Math.min(minHits, perTargetHits.getOrDefault(c.getUUID(), 0));
+            }
+            List<LivingEntity> leastHit = new ArrayList<>();
+            for (LivingEntity c : candidates) {
+                if (perTargetHits.getOrDefault(c.getUUID(), 0) == minHits) {
+                    leastHit.add(c);
+                }
+            }
+            LivingEntity chosen = leastHit.get(level.random.nextInt(leastHit.size()));
+            double jx = (level.random.nextDouble() * 2.0 - 1.0) * jitterRange;
+            double jz = (level.random.nextDouble() * 2.0 - 1.0) * jitterRange;
+            return new Vec3(chosen.getX() + jx, chosen.getY(), chosen.getZ() + jz);
+        }
+
+        double angle = level.random.nextDouble() * Mth.TWO_PI;
+        double dist = Math.sqrt(level.random.nextDouble()) * Math.max(1.0, domainR - 1.0);
+        double sx = getX() + Math.cos(angle) * dist;
+        double sz = getZ() + Math.sin(angle) * dist;
+        double gy = ArtTargetResolver.resolveGroundY(level, sx, getY() + 2.5, sz,
+                ArtTargetResolver.GROUND_SEARCH_DOWN_BLOCKS, ArtTargetResolver.GROUND_SEARCH_UP_BLOCKS, getY());
+        return new Vec3(sx, gy, sz);
+    }
+
     private void tickJiuxiaoCloud(ServerLevel level, ServerPlayer owner) {
+        double domainR = effectiveCombatRadius();
         if (this.tickCount % 20 == 0) {
-            double rSq = getRadius() * getRadius();
+            double rSq = domainR * domainR;
             for (ServerPlayer sp : level.players()) {
                 if (sp.distanceToSqr(position()) <= rSq && (sp == owner || sp.isAlliedTo(owner))) {
                     sp.heal(2.0F);
@@ -731,16 +1001,19 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
         }
         if (this.tickCount % 10 == 0 && actionTimer < 10 && getProgress(0.0F) <= 0.70F) {
             actionTimer++;
-            double angle = level.random.nextDouble() * Mth.TWO_PI;
-            double dist = Math.sqrt(level.random.nextDouble()) * (getRadius() - 2.0);
-            Vec3 strikePos = new Vec3(getX() + Math.cos(angle) * dist, getY(), getZ() + Math.sin(angle) * dist);
+            Vec3 strikePos = pickDomainStrikePoint(level, owner, domainR, 5, actionTimer, 0.45);
             spawn(level, owner, "jiuxiao_bolt", ArtTier.XIANTAI_IMMORTAL, strikePos, 4.5F, 105.0F, 16, 0xFFC599FF, 0.0F);
-            for (LivingEntity t : findEnemies(level, owner, strikePos, 4.0, 12.0)) {
+            boolean hitAny = false;
+            for (LivingEntity t : findEnemies(level, owner, strikePos, 4.2, 8.0)) {
                 int hits = perTargetHits.getOrDefault(t.getUUID(), 0);
-                if (hits < 5) {
+                if (hits < 5 && ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, true)) {
                     perTargetHits.put(t.getUUID(), hits + 1);
-                    ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, true);
+                    hitAny = true;
+                    ArtVfxProfiles.burst(level, this.artId, ArtTargetResolver.getTargetCenter(t), 1.6F, 10);
                 }
+            }
+            if (hitAny) {
+                emitHitConfirm(level, owner);
             }
             level.playSound(null, strikePos.x, strikePos.y, strikePos.z,
                     SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.PLAYERS, 0.65F, 1.05F + level.random.nextFloat() * 0.2F);
@@ -748,35 +1021,52 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
     }
 
     private void tickCanghaiWave(ServerLevel level, ServerPlayer owner) {
-        Vec3 next = position().add(velocityVec);
+        steerVelocityTowardsTarget(level, owner);
+        Vec3 prev = position();
+        Vec3 next = followGroundSlope(level, prev.add(velocityVec), 0.1);
         setPos(next.x, next.y, next.z);
-        for (LivingEntity t : findEnemies(level, owner, next, getRadius(), 6.5)) {
+        for (LivingEntity t : findEnemiesAlongSegment(level, owner, prev, next, effectiveCombatRadius(), effectiveCombatHalfHeight())) {
             if (!hitEntities.add(t.getUUID())) {
                 continue;
             }
-            ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, true);
+            if (ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, true)) {
+                emitProjectileHitFeedback(level, owner, t, "canghai_wave");
+            }
             ArtDamageHelper.applyArmorBreak(t, 120, 0.30);
-            Vec3 push = velocityVec.normalize().scale(1.35);
+            Vec3 push = velocityVec.lengthSqr() > 1.0E-6 ? velocityVec.normalize().scale(1.35) : new Vec3(0.0, 0.0, 1.35);
             t.setDeltaMovement(push.x, 0.45, push.z);
             t.hurtMarked = true;
         }
     }
 
     private void tickXingheDome(ServerLevel level, ServerPlayer owner) {
+        double domainR = effectiveCombatRadius();
         if (this.tickCount % 4 == 0 && actionTimer < 24 && getProgress(0.0F) <= 0.70F) {
             actionTimer++;
-            double angle = level.random.nextDouble() * Mth.TWO_PI;
-            double dist = Math.sqrt(level.random.nextDouble()) * (getRadius() - 1.5);
-            Vec3 hitPos = new Vec3(getX() + Math.cos(angle) * dist, getY(), getZ() + Math.sin(angle) * dist);
+            Vec3 hitPos = pickDomainStrikePoint(level, owner, domainR, 6, actionTimer, 0.40);
             ArtEffectEntity sword = spawn(level, owner, "xinghe_sword", ArtTier.XIANTAI_IMMORTAL,
                     hitPos, 4.2F, 42.0F, 20, 0xFF9EC5FF, 0.0F);
             sword.setYRotDeg(level.random.nextFloat() * 360.0F);
-            for (LivingEntity t : findEnemies(level, owner, hitPos, 3.0, 8.0)) {
+            boolean hitAny = false;
+            for (LivingEntity t : findEnemies(level, owner, hitPos, 3.2, 8.0)) {
                 int hits = perTargetHits.getOrDefault(t.getUUID(), 0);
                 if (hits < 6) {
-                    perTargetHits.put(t.getUUID(), hits + 1);
-                    ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, true);
+                    // 星河剑雨 4t/波短于原版 10t 无敌帧，仅在受限于 6 次上限内清无敌帧防止吞伤
+                    if (t.invulnerableTime > 10) {
+                        t.invulnerableTime = 0;
+                    }
+                    if (ArtDamageHelper.dealMagicDamage(owner, t, baseDamage, true)) {
+                        perTargetHits.put(t.getUUID(), hits + 1);
+                        hitAny = true;
+                        if (hitBurstCountThisTick < 2) {
+                            hitBurstCountThisTick++;
+                            ArtVfxProfiles.burst(level, this.artId, ArtTargetResolver.getTargetCenter(t), 1.4F, 8);
+                        }
+                    }
                 }
+            }
+            if (hitAny) {
+                emitHitConfirm(level, owner);
             }
             if (actionTimer % 3 == 0) {
                 level.playSound(null, hitPos.x, hitPos.y, hitPos.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.65F, 1.3F);
@@ -808,12 +1098,62 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
         }
     }
 
+    private List<LivingEntity> findEnemiesAlongSegment(ServerLevel level, ServerPlayer owner,
+                                                       Vec3 prev, Vec3 next, double combatR, double halfH) {
+        AABB sweepBox = new AABB(prev, next).inflate(combatR + 1.0, halfH + 1.0, combatR + 1.0);
+        List<LivingEntity> found = level.getEntitiesOfClass(LivingEntity.class, sweepBox, e -> {
+            if (hitEntities.contains(e.getUUID()) || !ArtTargetResolver.isValidBaseTarget(owner, e)) {
+                return false;
+            }
+            if (ArtTargetResolver.isCalmShenliu(e) && !e.getUUID().equals(targetEntityUuid)) {
+                return false;
+            }
+            return ArtTargetResolver.isSegmentHit(prev, next, e, combatR, halfH);
+        });
+        if (found.size() > 1) {
+            found.sort(Comparator.comparingDouble(e ->
+                    ArtTargetResolver.closestParamOnSegment(prev, next, ArtTargetResolver.getTargetCenter(e))));
+        }
+        return found;
+    }
+
+    private void emitProjectileHitFeedback(ServerLevel level, ServerPlayer owner, LivingEntity victim, String kind) {
+        if (hitBurstCountThisTick < 2) {
+            hitBurstCountThisTick++;
+            ArtVfxProfiles.burst(level, this.artId, ArtTargetResolver.getTargetCenter(victim), 1.4F, 10);
+        }
+        if (this.tickCount - hitSoundThrottleTick >= 2) {
+            hitSoundThrottleTick = this.tickCount;
+            switch (kind) {
+                case "shenhuo_plume", "lihuo_phoenix" -> level.playSound(null, victim.getX(), victim.getY(), victim.getZ(),
+                        SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 0.65F, 1.35F);
+                case "qingfeng_blade", "jiyi_wave" -> level.playSound(null, victim.getX(), victim.getY(), victim.getZ(),
+                        SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 0.75F, 1.45F);
+                case "luangu_wave" -> level.playSound(null, victim.getX(), victim.getY(), victim.getZ(),
+                        SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 0.55F, 0.75F);
+                case "canghai_wave" -> level.playSound(null, victim.getX(), victim.getY(), victim.getZ(),
+                        SoundEvents.PLAYER_SPLASH_HIGH_SPEED, SoundSource.PLAYERS, 0.80F, 0.90F);
+                default -> {
+                }
+            }
+        }
+        emitHitConfirm(level, owner);
+    }
+
+    private void emitHitConfirm(ServerLevel level, ServerPlayer owner) {
+        long now = level.getGameTime();
+        if (now - hitConfirmThrottleTick >= 2) {
+            hitConfirmThrottleTick = now;
+            owner.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.22F, 1.85F);
+        }
+    }
+
     private List<LivingEntity> findEnemies(ServerLevel level, ServerPlayer owner, Vec3 center, double radius, double halfHeight) {
         AABB box = new AABB(center.x - radius, center.y - halfHeight, center.z - radius,
                 center.x + radius, center.y + halfHeight, center.z + radius);
         double rSq = radius * radius;
         return level.getEntitiesOfClass(LivingEntity.class, box, e -> {
-            if (!e.isAlive() || ArtDamageHelper.isFriendlyTarget(owner, e)) {
+            if (!ArtTargetResolver.isValidAoETarget(owner, e)) {
                 return false;
             }
             double dx = e.getX() - center.x;

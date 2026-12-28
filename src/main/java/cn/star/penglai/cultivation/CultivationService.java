@@ -174,6 +174,9 @@ public final class CultivationService {
                 dirty = true;
             }
         }
+        if (data.hasActiveCooldown() && player.tickCount % 20 == 0) {
+            dirty = true;
+        }
 
         if (data.tribulationWeaknessTicks() > 0 && data.decrementTribulationWeakness()) {
             applyRealmModifiers(player, data);

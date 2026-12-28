@@ -179,7 +179,7 @@ public final class ArtCombatEvents {
                 continue;
             }
             ServerLevel level = server.getLevel(task.dimension);
-            if (level == null) {
+            if (level == null || owner.serverLevel() != level) {
                 it.remove();
                 continue;
             }
@@ -232,34 +232,28 @@ public final class ArtCombatEvents {
             ArtExecutionHandler.triggerVoidFormExitBurst(player);
         }
 
-        // 青莲回锋护身飞剑每 0.8s 自动斩击近敌
+        // 青莲回锋护身飞剑每 0.8s 自动斩击准星目标或最近敌对（排除和平态神柳与被动动物）
         if (state.lotusBladesTicks() > 0 && state.lotusBladeAttackTimer() <= 0) {
             state.setLotusBladeAttackTimer(16);
-            AABB box = player.getBoundingBox().inflate(3.5);
-            List<LivingEntity> foes = player.serverLevel().getEntitiesOfClass(LivingEntity.class, box,
-                    e -> e.isAlive() && !ArtDamageHelper.isFriendlyTarget(player, e));
-            if (!foes.isEmpty()) {
-                LivingEntity closest = foes.get(0);
+            LivingEntity closest = ArtTargetResolver.findAutoDefenseTarget(player, 4.5, 28.0);
+            if (closest != null) {
                 float dmg = ArtDamageHelper.getPlayerTotalAttack(player) * 0.95F;
                 ArtDamageHelper.dealWeaponArtDamage(player, closest, dmg);
                 ArtVfxProfiles.burst(player.serverLevel(), S2CVfxBurstPayload.BURST_SWORD_SLASH,
-                        closest.position().add(0.0, closest.getBbHeight() * 0.5, 0.0), 0xFF7CE0BD, 0xFF266B5A, 1.2F, 8);
+                        ArtTargetResolver.getTargetCenter(closest), 0xFF7CE0BD, 0xFF266B5A, 1.2F, 8);
                 player.level().playSound(null, closest.getX(), closest.getY(), closest.getZ(),
                         SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.45F, 1.55F);
             }
         }
 
-        // 星辰羽自动飞刺近敌
+        // 星辰羽自动飞刺准星目标或最近敌对（排除和平态神柳与被动动物）
         if (state.starFeathersTicks() > 0 && state.starFeathersLeft() > 0) {
-            AABB box = player.getBoundingBox().inflate(6.0);
-            List<LivingEntity> foes = player.serverLevel().getEntitiesOfClass(LivingEntity.class, box,
-                    e -> e.isAlive() && !ArtDamageHelper.isFriendlyTarget(player, e));
-            if (!foes.isEmpty() && state.tryFireStarFeather()) {
-                LivingEntity target = foes.get(0);
+            LivingEntity target = ArtTargetResolver.findAutoDefenseTarget(player, 7.5, 28.0);
+            if (target != null && state.tryFireStarFeather()) {
                 float dmg = 3.2F + 0.25F * ArtDamageHelper.getPlayerTotalAttack(player);
                 ArtDamageHelper.dealMagicDamage(player, target, dmg, false);
                 ArtVfxProfiles.burst(player.serverLevel(), S2CVfxBurstPayload.BURST_STAR_BURST,
-                        target.position().add(0.0, target.getBbHeight() * 0.6, 0.0), 0xFFA8C4FF, 0xFF334A75, 1.1F, 10);
+                        ArtTargetResolver.getTargetCenter(target), 0xFFA8C4FF, 0xFF334A75, 1.1F, 10);
                 player.level().playSound(null, target.getX(), target.getY(), target.getZ(),
                         SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.45F, 1.6F);
             }
@@ -302,7 +296,7 @@ public final class ArtCombatEvents {
                         && living.level() instanceof ServerLevel sl) {
                     UUID ownerId = data.getUUID(ArtDamageHelper.TAG_FREEZE_BURST_OWNER);
                     ServerPlayer owner = sl.getServer().getPlayerList().getPlayer(ownerId);
-                    if (owner != null) {
+                    if (owner != null && owner.serverLevel() == sl) {
                         ArtDamageHelper.dealConceptualDamage(owner, living, burst);
                         ArtVfxProfiles.burst(sl, S2CVfxBurstPayload.BURST_RUNE_PULSE,
                                 living.position().add(0.0, living.getBbHeight() * 0.5, 0.0), 0xFFE9F2FF, 0xFF334466, 2.2F, 18);
@@ -330,7 +324,7 @@ public final class ArtCombatEvents {
             if (now < bleedUntil && now % 20 == 0 && data.hasUUID(ArtDamageHelper.TAG_BLEED_OWNER)
                     && living.level() instanceof ServerLevel sl) {
                 ServerPlayer owner = sl.getServer().getPlayerList().getPlayer(data.getUUID(ArtDamageHelper.TAG_BLEED_OWNER));
-                if (owner != null) {
+                if (owner != null && owner.serverLevel() == sl) {
                     living.hurt(sl.damageSources().playerAttack(owner), 2.5F);
                 }
             } else if (now >= bleedUntil) {

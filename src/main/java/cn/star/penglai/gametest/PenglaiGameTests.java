@@ -7,8 +7,11 @@ import cn.star.penglai.alchemy.AlchemyRecipeRegistry;
 import cn.star.penglai.alchemy.AlchemySessionManager;
 import cn.star.penglai.alchemy.PenglaiAlchemyEntities;
 import cn.star.penglai.alchemy.PenglaiPillItems;
+import cn.star.penglai.art.ArtDamageHelper;
 import cn.star.penglai.art.ArtEffectEntity;
 import cn.star.penglai.art.ArtExecutionHandler;
+import cn.star.penglai.art.ArtPlayerState;
+import cn.star.penglai.art.ArtTargetResolver;
 import cn.star.penglai.art.ArtTier;
 import cn.star.penglai.art.ImmortalArtPoolSavedData;
 import cn.star.penglai.art.PenglaiArtDataComponents;
@@ -76,6 +79,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
@@ -1392,5 +1396,455 @@ public final class PenglaiGameTests {
                 PenglaiRingGeometry.BIOME_CORE_IMMORTAL_PALACE, "Palace center biome");
 
         helper.succeed();
+    }
+
+    private static Zombie spawnTargetDummy(ServerLevel level, Vec3 pos, double maxHp, boolean zeroArmor) {
+        Zombie z = new Zombie(level);
+        z.setPos(pos.x, pos.y, pos.z);
+        z.setNoAi(true);
+        z.setPersistenceRequired();
+        var hpAttr = z.getAttribute(Attributes.MAX_HEALTH);
+        if (hpAttr != null) {
+            hpAttr.setBaseValue(maxHp);
+        }
+        if (zeroArmor) {
+            var armorAttr = z.getAttribute(Attributes.ARMOR);
+            if (armorAttr != null) {
+                armorAttr.setBaseValue(0.0);
+            }
+        }
+        z.setHealth((float) maxHp);
+        level.addFreshEntity(z);
+        return z;
+    }
+
+    private static void layFlatFloor(GameTestHelper helper, int minX, int maxX, int minZ, int maxZ, int y) {
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                helper.setBlock(new BlockPos(x, y, z), Blocks.STONE_BRICKS);
+            }
+        }
+    }
+
+    private static void face(ServerPlayer player, float yaw, float pitch) {
+        player.setYRot(yaw);
+        player.setXRot(pitch);
+        player.setYHeadRot(yaw);
+        player.yRotO = yaw;
+        player.xRotO = pitch;
+    }
+
+    // =========================================================================
+    // T9A: 锥形软锁敌（排除和平神柳）与 A 类无目标保护（绝不白进 CD）
+    // =========================================================================
+    @GameTest(template = "empty_test", batch = "t9a_targeting_cone", timeoutTicks = 100)
+    public static void t9aConeSoftLockAndNoTargetGuard(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        layFlatFloor(helper, 0, 14, 0, 14, 1);
+        Vec3 playerPos = helper.absoluteVec(new Vec3(7.5, 2.0, 2.5));
+        ServerPlayer player = createSurvivalPlayer(level, "t9a_caster", playerPos);
+        Zombie zombie = null;
+        ShenliuBossEntity willow = null;
+        try {
+            CultivationService.setStage(player, CultivationStage.XIANTAI_3.index());
+            face(player, 0.0F, 0.0F); // 面朝 +Z，右侧为 -X
+
+            zombie = spawnTargetDummy(level, playerPos.add(-1.74, 0.0, 9.85), 400.0, true);
+            willow = PenglaiEntities.SHENLIU_SHENGYAO.get().create(level);
+            helper.assertTrue(willow != null, "Failed to create ShenliuBossEntity");
+            willow.setPos(playerPos.x - 2.08, playerPos.y, playerPos.z + 9.78);
+            willow.setNoAi(true);
+            level.addFreshEntity(willow);
+
+            // 1. 断言精准锁定僵尸，绝不误吸和平态神柳
+            LivingEntity resolved = ArtTargetResolver.resolveTargetEntity(player, 24.0, 16.0);
+            helper.assertTrue(resolved == zombie,
+                    "Expected soft-lock to pick zombie, got=" + (resolved == null ? "null" : resolved.getType()));
+
+            // 2. 依次施放 yulei_shu / guangri_chuanyun / dingxian_shu
+            CultivationData data = PenglaiAttachments.get(player);
+            CultivationService.addLearnedArt(player, PenglaiArtRegistry.YULEI_SHU);
+            data.setEquippedArt(0, PenglaiArtRegistry.YULEI_SHU);
+            float hp0 = zombie.getHealth();
+            ArtExecutionHandler.castSlot(player, 0);
+            helper.assertTrue(zombie.getHealth() < hp0, "yulei_shu must hit cone-locked zombie");
+
+            zombie.invulnerableTime = 0;
+            float hp1 = zombie.getHealth();
+            ItemStack sword = new ItemStack(PenglaiEquipmentItems.ZHENLONG_YUANGU_SWORD.get());
+            sword.set(PenglaiArtDataComponents.WEAPON_ART.get(), new WeaponArtComponent(Penglai.id("guangri_chuanyun"), 0));
+            player.setItemSlot(EquipmentSlot.MAINHAND, sword);
+            ArtPlayerState state = PenglaiArtEntities.getState(player);
+            state.setWeaponArtCooldownTicks(0);
+            boolean guangriOk = ArtExecutionHandler.castWeaponArt(player, sword);
+            helper.assertTrue(guangriOk && zombie.getHealth() < hp1, "guangri_chuanyun must hit cone-locked zombie");
+
+            CultivationService.addLearnedArt(player, PenglaiArtRegistry.DINGXIAN_SHU);
+            data.setEquippedArt(1, PenglaiArtRegistry.DINGXIAN_SHU);
+            data.setSlotCooldown(1, 0, 0);
+            ArtExecutionHandler.castSlot(player, 1);
+            helper.assertTrue(zombie.getPersistentData().getLong(ArtDamageHelper.TAG_FREEZE_UNTIL) > level.getGameTime(),
+                    "dingxian_shu must freeze cone-locked zombie");
+
+            // 2b. 在和平态神柳近旁对僵尸施放碧海潮生曲（7m 牵引 AoE），断言僵尸受伤且神柳零掉血/零位移/未激怒
+            zombie.invulnerableTime = 0;
+            float hp2 = zombie.getHealth();
+            Vec3 willowBefore = willow.position();
+            ResourceLocation bihai = Penglai.id("bihai_chaosheng");
+            CultivationService.addLearnedArt(player, bihai);
+            data.setEquippedArt(2, bihai);
+            data.setSlotCooldown(2, 0, 0);
+            ArtExecutionHandler.castSlot(player, 2);
+            helper.assertTrue(zombie.getHealth() < hp2, "bihai_chaosheng must hit nearby zombie");
+            helper.assertTrue(!willow.isEnraged()
+                    && willow.getHealth() >= willow.getMaxHealth() - 0.01F
+                    && willow.position().distanceToSqr(willowBefore) < 1.0E-4
+                    && willow.getDeltaMovement().lengthSqr() < 1.0E-4,
+                    "Calm Shenliu next to AoE pull must suffer zero damage, zero knockback, and remain calm");
+
+            // 3. 清除僵尸并转向背对神柳，施放斩仙飞刀绝不白进 CD 且神柳无伤未激怒
+            zombie.discard();
+            zombie = null;
+            face(player, 180.0F, 0.0F);
+            ResourceLocation zhanxian = Penglai.id("zhanxian_feidao");
+            CultivationService.addLearnedArt(player, zhanxian);
+            data.setEquippedArt(0, zhanxian);
+            data.setSlotCooldown(0, 0, 0);
+            ArtExecutionHandler.castSlot(player, 0);
+            helper.assertValueEqual(data.slotCooldownTicks(0), 0, "No-target zhanxian_feidao must not enter cooldown");
+            helper.assertTrue(!willow.isEnraged() && willow.getHealth() >= willow.getMaxHealth() - 0.01F,
+                    "Calm Shenliu must remain unharmed and unenraged");
+
+            helper.succeed();
+        } finally {
+            if (zombie != null) zombie.discard();
+            if (willow != null) willow.discard();
+            removeTestPlayer(player);
+        }
+    }
+
+    // =========================================================================
+    // T9B: 仰视天空时地面技能贴地降落并吸附敌人
+    // =========================================================================
+    @GameTest(template = "empty_test", batch = "t9b_targeting_ground", timeoutTicks = 100)
+    public static void t9bElevatedSkyAimGroundSnap(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        layFlatFloor(helper, 0, 14, 0, 14, 1);
+        Vec3 playerPos = helper.absoluteVec(new Vec3(7.5, 2.0, 3.5));
+        Vec3 zombiePos = helper.absoluteVec(new Vec3(10.0, 2.0, 11.5));
+        ServerPlayer player = createSurvivalPlayer(level, "t9b_caster", playerPos);
+        Zombie zombie = spawnTargetDummy(level, zombiePos, 300.0, true);
+        boolean scheduled = false;
+        try {
+            CultivationService.setStage(player, CultivationStage.HUALONG_9.index());
+            face(player, 0.0F, -22.0F); // 抬头望天
+
+            Vec3 groundPoint = ArtTargetResolver.resolveGroundTargetPoint(player, 24.0, 5.5, 16.0);
+            helper.assertTrue(Math.abs(groundPoint.y - zombiePos.y) <= 1.2,
+                    "Sky-aimed ground point must stay near ground Y, got=" + groundPoint.y + " expected=" + zombiePos.y);
+            double distXZ = Math.hypot(groundPoint.x - zombiePos.x, groundPoint.z - zombiePos.z);
+            helper.assertTrue(distXZ <= 1.5,
+                    "Ground point must snap to nearby zombie, distXZ=" + distXZ);
+
+            CultivationData data = PenglaiAttachments.get(player);
+            ResourceLocation chiyan = Penglai.id("chiyan_liuxing");
+            CultivationService.addLearnedArt(player, PenglaiArtRegistry.LIANGYI_SWORD_ARRAY);
+            CultivationService.addLearnedArt(player, chiyan);
+            data.setEquippedArt(0, PenglaiArtRegistry.LIANGYI_SWORD_ARRAY);
+            data.setEquippedArt(1, chiyan);
+
+            ArtExecutionHandler.castSlot(player, 0);
+            ArtExecutionHandler.castSlot(player, 1);
+
+            List<ArtEffectEntity> effects = level.getEntitiesOfClass(ArtEffectEntity.class,
+                    new AABB(zombiePos, zombiePos).inflate(10.0));
+            helper.assertTrue(!effects.isEmpty(), "Expected ground-snapped ArtEffectEntity to spawn");
+            for (ArtEffectEntity fx : effects) {
+                helper.assertTrue(Math.abs(fx.getY() - zombiePos.y) <= 1.5,
+                        "Spawned effect " + fx.getEffectKind() + " must sit near ground, y=" + fx.getY());
+            }
+
+            float initialHp = zombie.getHealth();
+            scheduled = true;
+            helper.runAfterDelay(15, () -> {
+                try {
+                    helper.assertTrue(zombie.getHealth() < initialHp,
+                            "Zombie must take damage from sky-aimed ground-snapped arrays");
+                    helper.succeed();
+                } finally {
+                    zombie.discard();
+                    removeTestPlayer(player);
+                }
+            });
+        } finally {
+            if (!scheduled) {
+                zombie.discard();
+                removeTestPlayer(player);
+            }
+        }
+    }
+
+    // =========================================================================
+    // T9C: 投射物 SLERP 微制导与连续扫掠命中高机动横走目标
+    // =========================================================================
+    @GameTest(template = "empty_test", batch = "t9c_targeting_proj", timeoutTicks = 100)
+    public static void t9cProjectileHomingAndSweptHitMovingTarget(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        layFlatFloor(helper, 0, 14, 0, 14, 1);
+        Vec3 playerPos = helper.absoluteVec(new Vec3(7.5, 2.0, 2.5));
+        Vec3 dummyStart = helper.absoluteVec(new Vec3(7.5, 2.0, 13.5));
+        ServerPlayer player = createSurvivalPlayer(level, "t9c_caster", playerPos);
+        Zombie dummy = spawnTargetDummy(level, dummyStart, 400.0, true);
+        boolean scheduled = false;
+        try {
+            CultivationService.setStage(player, CultivationStage.SIJI_4.index());
+            CultivationData data = PenglaiAttachments.get(player);
+            CultivationService.addLearnedArt(player, PenglaiArtRegistry.SHENHUO_JUE);
+            CultivationService.addLearnedArt(player, PenglaiArtRegistry.QINGFENG_REN);
+            data.setEquippedArt(0, PenglaiArtRegistry.SHENHUO_JUE);
+            data.setEquippedArt(1, PenglaiArtRegistry.QINGFENG_REN);
+
+            ItemStack sword = new ItemStack(PenglaiEquipmentItems.ZHENLONG_YUANGU_SWORD.get());
+            sword.set(PenglaiArtDataComponents.WEAPON_ART.get(), new WeaponArtComponent(PenglaiArtRegistry.JIYI_ZHAN, 0));
+            player.setItemSlot(EquipmentSlot.MAINHAND, sword);
+
+            // 故意偏准星 8° 发射神火诀
+            face(player, 8.0F, 0.0F);
+            ArtExecutionHandler.castSlot(player, 0);
+
+            int[] hitWaves = new int[]{0};
+            float[] lastHp = new float[]{dummy.getHealth()};
+            int[] tickCounter = new int[]{0};
+
+            for (int t = 1; t <= 50; t++) {
+                helper.runAfterDelay(t, () -> {
+                    if (!dummy.isAlive()) return;
+                    tickCounter[0]++;
+                    if (tickCounter[0] <= 24) {
+                        dummy.setPos(dummy.getX() + 0.26, dummy.getY(), dummy.getZ());
+                    }
+                    if (dummy.getHealth() < lastHp[0] - 0.01F) {
+                        hitWaves[0]++;
+                        lastHp[0] = dummy.getHealth();
+                    }
+                });
+            }
+
+            helper.runAfterDelay(15, () -> {
+                if (dummy.isAlive()) {
+                    dummy.invulnerableTime = 0;
+                    dummy.setPos(dummyStart.x, dummyStart.y, dummyStart.z);
+                    tickCounter[0] = 0;
+                    face(player, -8.0F, 0.0F);
+                    ArtExecutionHandler.castSlot(player, 1);
+                }
+            });
+
+            helper.runAfterDelay(30, () -> {
+                if (dummy.isAlive()) {
+                    dummy.invulnerableTime = 0;
+                    dummy.setPos(dummyStart.x, dummyStart.y, dummyStart.z);
+                    tickCounter[0] = 0;
+                    face(player, 8.0F, 0.0F);
+                    PenglaiArtEntities.getState(player).setWeaponArtCooldownTicks(0);
+                    ArtExecutionHandler.castWeaponArt(player, sword);
+                }
+            });
+
+            scheduled = true;
+            helper.runAfterDelay(55, () -> {
+                try {
+                    helper.assertTrue(dummy.getHealth() < dummy.getMaxHealth(),
+                            "Moving target must lose health to homing/swept projectiles");
+                    helper.assertTrue(hitWaves[0] >= 2,
+                            "Expected >= 2 separate projectile hit waves, got=" + hitWaves[0]);
+                    helper.succeed();
+                } finally {
+                    dummy.discard();
+                    removeTestPlayer(player);
+                }
+            });
+        } finally {
+            if (!scheduled) {
+                dummy.discard();
+                removeTestPlayer(player);
+            }
+        }
+    }
+
+    // =========================================================================
+    // T9D: 九霄引雷诀与星河倾泻 80% 智能追敌与单目标命中上限
+    // =========================================================================
+    @GameTest(template = "empty_test", batch = "t9d_targeting_domain", timeoutTicks = 150)
+    public static void t9dJiuxiaoAndXingheSmartDomainStrike(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        Vec3 jiuxiaoBase = helper.absoluteVec(new Vec3(7.5, 2.0, 7.5));
+        Vec3 xingheBase = helper.absoluteVec(new Vec3(52.5, 2.0, 7.5));
+        int xcx = ((int) Math.floor(xingheBase.x)) >> 4;
+        int xcz = ((int) Math.floor(xingheBase.z)) >> 4;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                level.setChunkForced(xcx + dx, xcz + dz, true);
+            }
+        }
+        layFlatFloor(helper, 0, 14, 0, 14, 1);
+        layFlatFloor(helper, 45, 59, 0, 14, 1);
+
+        // 等待远端 45m 隔离点区块完成 ENTITY_TICKING 提升，避免随机 chunk 边界漏tick
+        helper.runAfterDelay(2, () -> {
+            ServerPlayer player = createSurvivalPlayer(level, "t9d_caster", jiuxiaoBase.add(0.0, 0.0, -5.0));
+            Zombie jDummy = spawnTargetDummy(level, jiuxiaoBase, 400.0, true);
+            Zombie xDummy = spawnTargetDummy(level, xingheBase, 400.0, true);
+            boolean scheduled = false;
+            try {
+                CultivationService.setStage(player, CultivationStage.XIANTAI_3.index());
+                CultivationData data = PenglaiAttachments.get(player);
+                CultivationService.addLearnedArt(player, PenglaiArtRegistry.JIUXIAO_THUNDER);
+                CultivationService.addLearnedArt(player, PenglaiArtRegistry.XINGHE_QINGXIE);
+                data.setEquippedArt(0, PenglaiArtRegistry.JIUXIAO_THUNDER);
+                data.setEquippedArt(1, PenglaiArtRegistry.XINGHE_QINGXIE);
+
+                face(player, 0.0F, -18.0F);
+                float jWaveDmg = (12.0F + 0.75F * ArtDamageHelper.getPlayerTotalAttack(player)) * ArtDamageHelper.getPlayerSpellScale(player);
+                ArtExecutionHandler.castSlot(player, 0);
+
+                player.teleportTo(level, xingheBase.x, xingheBase.y, xingheBase.z - 5.0, 0.0F, -18.0F);
+                face(player, 0.0F, -18.0F);
+                float xWaveDmg = (10.0F + 0.65F * ArtDamageHelper.getPlayerTotalAttack(player)) * ArtDamageHelper.getPlayerSpellScale(player);
+                ArtExecutionHandler.castSlot(player, 1);
+
+                scheduled = true;
+                helper.runAfterDelay(1, () -> {
+                    List<ArtEffectEntity> jClouds = level.getEntitiesOfClass(ArtEffectEntity.class,
+                            new AABB(jiuxiaoBase, jiuxiaoBase).inflate(15.0), e -> "jiuxiao_cloud".equals(e.getEffectKind()));
+                    helper.assertTrue(!jClouds.isEmpty(), "jiuxiao_cloud must spawn");
+                    helper.assertTrue(Math.abs(jClouds.get(0).getY() - jDummy.getY()) <= 1.5,
+                            "jiuxiao_cloud must stay grounded, y=" + jClouds.get(0).getY());
+
+                    List<ArtEffectEntity> xDomes = level.getEntitiesOfClass(ArtEffectEntity.class,
+                            new AABB(xingheBase, xingheBase).inflate(15.0), e -> "xinghe_dome".equals(e.getEffectKind()));
+                    if (xDomes.isEmpty()) {
+                        StringBuilder diag = new StringBuilder();
+                        diag.append("xinghe_dome missing! slot1Cd=").append(data.slotCooldownTicks(1));
+                        diag.append(" xChunkStatus=").append(level.getChunkSource().getChunkNow(xcx, xcz) != null
+                                ? level.getChunkSource().getChunkNow(xcx, xcz).getFullStatus() : "null");
+                        diag.append(" xEntityTicking=").append(level.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(xcx, xcz)));
+                        diag.append(" xDummyLoaded=").append(level.getEntity(xDummy.getId()) != null);
+                        diag.append(" allArtNearXinghe=").append(level.getEntitiesOfClass(ArtEffectEntity.class,
+                                new AABB(xingheBase, xingheBase).inflate(60.0)).size());
+                        for (ArtEffectEntity ae : level.getEntitiesOfClass(ArtEffectEntity.class,
+                                new AABB(jiuxiaoBase, jiuxiaoBase).inflate(120.0))) {
+                            diag.append(" [").append(ae.getEffectKind()).append("@").append(ae.blockPosition()).append("]");
+                        }
+                        helper.fail(diag.toString());
+                    }
+                    helper.assertTrue(Math.abs(xDomes.get(0).getY() - xDummy.getY()) <= 1.5,
+                            "xinghe_dome must stay grounded, y=" + xDomes.get(0).getY());
+                });
+
+                helper.runAfterDelay(95, () -> {
+                    try {
+                        float jLost = jDummy.getMaxHealth() - jDummy.getHealth();
+                        int jHits = Math.round(jLost / Math.max(1.0F, jWaveDmg));
+                        float xLost = xDummy.getMaxHealth() - xDummy.getHealth();
+                        int xHits = Math.round(xLost / Math.max(1.0F, xWaveDmg));
+                        helper.assertTrue(jHits >= 3 && jHits <= 5,
+                                "Jiuxiao hits must be in [3,5], actual=" + jHits + " (lost=" + jLost + ", wave=" + jWaveDmg + ")");
+                        helper.assertTrue(xHits >= 4 && xHits <= 6,
+                                "Xinghe hits must be in [4,6], actual=" + xHits + " (lost=" + xLost + ", wave=" + xWaveDmg + ")");
+                        helper.succeed();
+                    } finally {
+                        jDummy.discard();
+                        xDummy.discard();
+                        for (int dx = -1; dx <= 1; dx++) {
+                            for (int dz = -1; dz <= 1; dz++) {
+                                level.setChunkForced(xcx + dx, xcz + dz, false);
+                            }
+                        }
+                        removeTestPlayer(player);
+                    }
+                });
+            } finally {
+                if (!scheduled) {
+                    jDummy.discard();
+                    xDummy.discard();
+                    for (int dx = -1; dx <= 1; dx++) {
+                        for (int dz = -1; dz <= 1; dz++) {
+                            level.setChunkForced(xcx + dx, xcz + dz, false);
+                        }
+                    }
+                    removeTestPlayer(player);
+                }
+            }
+        });
+    }
+
+    // =========================================================================
+    // T9E: 非蓬莱移动状态下槽位冷却与武器神通冷却逐 tick 递减并正常归零
+    // =========================================================================
+    @GameTest(template = "empty_test", batch = "t9e_art_cooldown", timeoutTicks = 80)
+    public static void t9eArtCooldownTickAndSecondDecrement(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        layFlatFloor(helper, 0, 14, 0, 14, 1);
+        Vec3 pos = helper.absoluteVec(new Vec3(7.5, 2.0, 5.5));
+        ServerPlayer player = createSurvivalPlayer(level, "t9e_caster", pos);
+        Zombie dummy = spawnTargetDummy(level, pos.add(0.0, 0.0, 5.0), 400.0, true);
+        boolean scheduled = false;
+        try {
+            CultivationService.setStage(player, CultivationStage.SIJI_4.index());
+            CultivationData data = PenglaiAttachments.get(player);
+            CultivationService.addLearnedArt(player, PenglaiArtRegistry.YULEI_SHU);
+            data.setEquippedArt(0, PenglaiArtRegistry.YULEI_SHU);
+
+            ItemStack sword = new ItemStack(PenglaiEquipmentItems.ZHENLONG_YUANGU_SWORD.get());
+            sword.set(PenglaiArtDataComponents.WEAPON_ART.get(), new WeaponArtComponent(PenglaiArtRegistry.JIYI_ZHAN, 0));
+            player.setItemSlot(EquipmentSlot.MAINHAND, sword);
+
+            // 模拟移动中非蓬莱场景
+            player.setDeltaMovement(0.08, 0.0, 0.0);
+            face(player, 0.0F, 0.0F);
+
+            ArtExecutionHandler.castSlot(player, 0);
+            ArtPlayerState state = PenglaiArtEntities.getState(player);
+            helper.assertTrue(ArtExecutionHandler.castWeaponArt(player, sword), "Initial weapon art cast must succeed");
+
+            int cd0 = data.slotCooldownTicks(0);
+            int wcd0 = state.weaponArtCooldownTicks();
+            helper.assertTrue(cd0 > 0 && wcd0 > 0, "Initial cooldowns must be > 0, cd0=" + cd0 + " wcd0=" + wcd0);
+
+            scheduled = true;
+            // 驱动模拟玩家的 ServerPlayer.doTick()，与 T6/T7 测试脚手架一致
+            for (int t = 1; t <= 25; t++) {
+                final int step = t;
+                helper.runAfterDelay(step, () -> {
+                    if (!player.isAlive()) return;
+                    player.doTick();
+                    if (step == 1) {
+                        helper.assertValueEqual(data.slotCooldownTicks(0), cd0 - 1, "Slot CD after 1 tick");
+                        helper.assertValueEqual(state.weaponArtCooldownTicks(), wcd0 - 1, "Weapon art CD after 1 tick");
+                    } else if (step == 21) {
+                        helper.assertValueEqual(data.slotCooldownTicks(0), cd0 - 21, "Slot CD after 21 ticks");
+                        helper.assertValueEqual(state.weaponArtCooldownTicks(), wcd0 - 21, "Weapon art CD after 21 ticks");
+                        data.setSlotCooldown(0, 3, cd0);
+                    } else if (step == 24) {
+                        try {
+                            helper.assertValueEqual(data.slotCooldownTicks(0), 0, "Slot CD must reach 0");
+                            helper.assertValueEqual(data.slotMaxCooldownTicks(0), 0, "Slot max CD must clear to 0");
+                            ArtExecutionHandler.castSlot(player, 0);
+                            helper.assertTrue(data.slotCooldownTicks(0) > 0, "Slot art must be castable again after cooldown clears");
+                            helper.succeed();
+                        } finally {
+                            dummy.discard();
+                            removeTestPlayer(player);
+                        }
+                    }
+                });
+            }
+        } finally {
+            if (!scheduled) {
+                dummy.discard();
+                removeTestPlayer(player);
+            }
+        }
     }
 }
