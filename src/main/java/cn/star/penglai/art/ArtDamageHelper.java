@@ -187,7 +187,7 @@ public final class ArtDamageHelper {
     }
 
     public static boolean dealMagicDamage(ServerPlayer caster, LivingEntity target, float amount, boolean halfArmor, ResourceLocation artId) {
-        if (target == null || !target.isAlive() || isFriendlyTarget(caster, target)) {
+        if (target == null || !target.isAlive() || target.isDeadOrDying() || isFriendlyTarget(caster, target)) {
             return false;
         }
         ServerLevel level = caster.serverLevel();
@@ -204,7 +204,7 @@ public final class ArtDamageHelper {
     }
 
     public static boolean dealWeaponArtDamage(ServerPlayer caster, LivingEntity target, float amount) {
-        if (target == null || !target.isAlive() || isFriendlyTarget(caster, target)) {
+        if (target == null || !target.isAlive() || target.isDeadOrDying() || isFriendlyTarget(caster, target)) {
             return false;
         }
         ServerLevel level = caster.serverLevel();
@@ -221,7 +221,7 @@ public final class ArtDamageHelper {
     }
 
     public static boolean dealConceptualDamage(ServerPlayer caster, LivingEntity target, float amount) {
-        if (target == null || !target.isAlive() || isFriendlyTarget(caster, target)) {
+        if (target == null || !target.isAlive() || target.isDeadOrDying() || isFriendlyTarget(caster, target)) {
             return false;
         }
         ServerLevel level = caster.serverLevel();
@@ -236,7 +236,7 @@ public final class ArtDamageHelper {
     }
 
     public static boolean applyStun(LivingEntity target, int normalTicks, int bossTicks, int bossImmuneTicks) {
-        if (target == null || !target.isAlive()) {
+        if (target == null || !target.isAlive() || target.isDeadOrDying()) {
             return false;
         }
         long now = target.level().getGameTime();

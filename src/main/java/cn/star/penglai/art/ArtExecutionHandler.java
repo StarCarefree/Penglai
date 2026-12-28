@@ -645,14 +645,16 @@ public final class ArtExecutionHandler {
             return noTarget(player);
         }
         UUID[] lockRef = new UUID[]{initial.getUUID()};
+        Vec3[] lastPosRef = new Vec3[]{initial.position()};
         float dmg = 2.2F + 0.18F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtCombatEvents.scheduleTask(player, 0, 3, 12, (sl, owner, elapsed) -> {
-            LivingEntity target = lockRef[0] != null && sl.getEntity(lockRef[0]) instanceof LivingEntity le && le.isAlive() ? le : null;
-            if (target == null) {
-                target = ArtTargetResolver.resolveTargetEntity(owner, 15.0, 18.0);
-                lockRef[0] = target != null ? target.getUUID() : null;
-            }
+            LivingEntity target = ArtTargetResolver.reacquireTarget(owner, lockRef[0], lastPosRef[0], 10.0, 18.0, 22.0);
+            lockRef[0] = target != null ? target.getUUID() : null;
             if (target != null) {
+                lastPosRef[0] = target.position();
+                if (target.invulnerableTime > 10) {
+                    target.invulnerableTime = 0;
+                }
                 if (ArtDamageHelper.dealMagicDamage(owner, target, dmg, false)) {
                     emitHitConfirm(owner);
                 }
@@ -1352,11 +1354,18 @@ public final class ArtExecutionHandler {
         if (target == null) {
             return noTarget(player);
         }
-        UUID targetId = target.getUUID();
+        UUID[] targetRef = new UUID[]{target.getUUID()};
+        Vec3[] lastPosRef = new Vec3[]{target.position()};
         float perHit = ArtDamageHelper.getPlayerTotalAttack(player) * 0.65F;
         PenglaiArtEntities.getState(player).setPhasingTicks(22);
         ArtCombatEvents.scheduleTask(player, 0, 3, 18, (sl, owner, elapsed) -> {
-            if (sl.getEntity(targetId) instanceof LivingEntity t && t.isAlive()) {
+            LivingEntity t = ArtTargetResolver.reacquireTarget(owner, targetRef[0], lastPosRef[0], 9.0, 12.0, 24.0);
+            targetRef[0] = t != null ? t.getUUID() : null;
+            if (t != null) {
+                lastPosRef[0] = t.position();
+                if (t.invulnerableTime > 10) {
+                    t.invulnerableTime = 0;
+                }
                 if (ArtDamageHelper.dealWeaponArtDamage(owner, t, perHit)) {
                     emitHitConfirm(owner);
                 }
@@ -1418,17 +1427,25 @@ public final class ArtExecutionHandler {
         ServerLevel level = player.serverLevel();
         LivingEntity locked = ArtTargetResolver.resolveTargetEntity(player, 18.0, 16.0);
         Vec3 initialPos = locked != null ? locked.position() : targetPointOrLook(player, 18.0, 5.0);
-        UUID lockedId = locked != null ? locked.getUUID() : null;
+        UUID[] targetRef = new UUID[]{locked != null ? locked.getUUID() : null};
         Vec3[] lastPosRef = new Vec3[]{initialPos};
         float perBlade = ArtDamageHelper.getPlayerTotalAttack(player) * 0.575F;
-        ArtVfxProfiles.spawn(level, player, id("wanren_guizong"), ArtTier.SIJI_WEAPON, initialPos, 0.0F);
+        ArtEffectEntity fx = ArtVfxProfiles.spawn(level, player, id("wanren_guizong"), ArtTier.SIJI_WEAPON, initialPos, 0.0F);
         ArtCombatEvents.scheduleTask(player, 2, 3, 26, (sl, owner, elapsed) -> {
-            if (lockedId != null && sl.getEntity(lockedId) instanceof LivingEntity le && le.isAlive()) {
-                lastPosRef[0] = le.position();
+            LivingEntity t = ArtTargetResolver.reacquireTarget(owner, targetRef[0], lastPosRef[0], 12.0, 20.0, 22.0);
+            targetRef[0] = t != null ? t.getUUID() : null;
+            if (t != null) {
+                lastPosRef[0] = t.position();
             }
             Vec3 p = lastPosRef[0];
+            if (fx.isAlive()) {
+                fx.setPos(p.x, p.y, p.z);
+            }
             ArtVfxProfiles.burst(sl, id("wanren_guizong"), p.add(0.0, 1.0, 0.0), 3.6F, 12);
             for (LivingEntity e : nearbyEnemies(sl, owner, p, 3.8)) {
+                if (e.invulnerableTime > 10) {
+                    e.invulnerableTime = 0;
+                }
                 ArtDamageHelper.dealWeaponArtDamage(owner, e, perBlade);
             }
             sl.playSound(null, p.x, p.y, p.z, SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 0.65F, 1.5F);
@@ -1602,12 +1619,12 @@ public final class ArtExecutionHandler {
         ArtEffectEntity fx = ArtVfxProfiles.spawn(level, player, id("kuangfeng_longjuan"), ArtTier.HUALONG_HIGH, origin, 0.0F);
         ArtCombatEvents.scheduleTask(player, 0, 10, 80, (sl, owner, elapsed) -> {
             if (elapsed > 0) {
-                LivingEntity near = ArtTargetResolver.findClosestHostile(owner, curPosRef[0], 8.0, 4.5);
+                LivingEntity near = ArtTargetResolver.findClosestHostile(owner, curPosRef[0], 12.0, 4.5);
                 if (near != null) {
                     Vec3 desired = ArtTargetResolver.flattenDir(near.position().subtract(curPosRef[0]));
                     double dot = Mth.clamp(dirRef[0].dot(desired), -1.0, 1.0);
                     double ang = Math.acos(dot);
-                    double maxRad = Math.toRadians(12.0);
+                    double maxRad = Math.toRadians(24.0);
                     if (ang > 1.0E-4) {
                         double t = Math.min(1.0, maxRad / ang);
                         dirRef[0] = ArtTargetResolver.flattenDir(dirRef[0].scale(1.0 - t).add(desired.scale(t)));
@@ -1761,7 +1778,7 @@ public final class ArtExecutionHandler {
             }
             ArtVfxProfiles.burst(level, id("zidian_kuanglan"), curPos, 1.8F, 12);
             prevPos = curPos;
-            current = pickNearestHostileInRadius(level, player, curPos, 8.0, hit);
+            current = pickNearestHostileInRadius(level, player, curPos, 10.0, hit);
         }
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.PLAYERS, 0.75F, 1.35F);
         return true;
@@ -2037,7 +2054,7 @@ public final class ArtExecutionHandler {
     static boolean castSuodiChengcun(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         Vec3 origin = player.position();
-        Vec3 aimDir = ArtTargetResolver.resolveAimDirection(player, player.getEyePosition(), 24.0, 8.0, false).direction();
+        Vec3 aimDir = ArtTargetResolver.resolveAimDirection(player, player.getEyePosition(), 24.0, 8.0, false, false).direction();
         Vec3 dest = findSafeStep(player, origin, aimDir, 24.0);
         float dmg = 22.0F + 1.40F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtEffectEntity rift = ArtVfxProfiles.spawnOverride(level, player, PenglaiArtRegistry.SUODI_CHENGCUN, ArtTier.XIANTAI_IMMORTAL,
@@ -2298,26 +2315,28 @@ public final class ArtExecutionHandler {
         LivingEntity locked = ArtTargetResolver.resolveTargetEntity(player, 26.0, 18.0);
         Vec3 fallbackPos = ArtTargetResolver.resolveGroundTargetPoint(player, 24.0, 6.0, 18.0);
         UUID[] targetRef = new UUID[]{locked != null ? locked.getUUID() : null};
+        Vec3[] lastPosRef = new Vec3[]{locked != null ? locked.position() : fallbackPos};
         float perSword = 6.5F + 0.38F * ArtDamageHelper.getPlayerTotalAttack(player);
         ArtVfxProfiles.spawn(level, player, id("jianhai_xuantian"), ArtTier.XIANTAI_IMMORTAL,
                 player.position().add(0.0, 3.0, 0.0), 0.0F);
         ArtCombatEvents.scheduleTask(player, 4, 3, 52, (sl, owner, elapsed) -> {
-            LivingEntity t = targetRef[0] != null && sl.getEntity(targetRef[0]) instanceof LivingEntity le && le.isAlive() ? le : null;
-            if (t == null) {
-                t = ArtTargetResolver.findClosestHostile(owner, fallbackPos, 8.0, 6.0);
-                if (t == null) {
-                    t = ArtTargetResolver.resolveTargetEntity(owner, 24.0, 18.0);
-                }
-                targetRef[0] = t != null ? t.getUUID() : null;
-            }
-            Vec3 hitPos = fallbackPos;
+            LivingEntity t = ArtTargetResolver.reacquireTarget(owner, targetRef[0], lastPosRef[0], 14.0, 26.0, 22.0);
+            targetRef[0] = t != null ? t.getUUID() : null;
+            Vec3 hitPos = lastPosRef[0];
             if (t != null) {
+                lastPosRef[0] = t.position();
                 hitPos = ArtTargetResolver.getTargetCenter(t);
+                if (t.invulnerableTime > 10) {
+                    t.invulnerableTime = 0;
+                }
                 if (ArtDamageHelper.dealMagicDamage(owner, t, perSword, true)) {
                     emitHitConfirm(owner);
                 }
             } else {
                 for (LivingEntity e : nearbyEnemies(sl, owner, hitPos, 4.0)) {
+                    if (e.invulnerableTime > 10) {
+                        e.invulnerableTime = 0;
+                    }
                     ArtDamageHelper.dealMagicDamage(owner, e, perSword, true);
                 }
             }
@@ -2358,11 +2377,8 @@ public final class ArtExecutionHandler {
         ArtEffectEntity fx = ArtVfxProfiles.spawn(level, player, id("ziwei_xingluo"), ArtTier.XIANTAI_IMMORTAL,
                 curPosRef[0], 0.0F);
         ArtCombatEvents.scheduleTask(player, 0, 10, 60, (sl, owner, elapsed) -> {
-            LivingEntity t = targetRef[0] != null && sl.getEntity(targetRef[0]) instanceof LivingEntity le && le.isAlive() ? le : null;
-            if (t == null) {
-                t = ArtTargetResolver.findClosestHostile(owner, curPosRef[0], 8.0, 6.0);
-                targetRef[0] = t != null ? t.getUUID() : null;
-            }
+            LivingEntity t = ArtTargetResolver.reacquireTarget(owner, targetRef[0], curPosRef[0], 14.0, 26.0, 22.0);
+            targetRef[0] = t != null ? t.getUUID() : null;
             if (t != null) {
                 curPosRef[0] = t.position();
             }
@@ -2530,6 +2546,9 @@ public final class ArtExecutionHandler {
         ArtCombatEvents.scheduleTask(player, 0, 7, 86, (sl, owner, elapsed) -> {
             ArtVfxProfiles.burst(sl, id("hongmeng_jianyu"), pos.add(0.0, 1.5, 0.0), 10.0F, 26);
             for (LivingEntity e : nearbyEnemies(sl, owner, pos, 10.0)) {
+                if (e.invulnerableTime > 10) {
+                    e.invulnerableTime = 0;
+                }
                 dealPierceMagic(owner, e, perWave, 0.35F);
             }
             sl.playSound(null, pos.x, pos.y, pos.z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.75F, 1.35F);
@@ -2749,7 +2768,7 @@ public final class ArtExecutionHandler {
                     return dx * dx + dz * dz <= domainR * domainR
                             && hitsMap.getOrDefault(e.getUUID(), 0) < perTargetCap;
                 });
-        if (!candidates.isEmpty() && (waveIndex == 1 || level.random.nextFloat() < 0.80F)) {
+        if (!candidates.isEmpty()) {
             int minHits = Integer.MAX_VALUE;
             for (LivingEntity c : candidates) {
                 minHits = Math.min(minHits, hitsMap.getOrDefault(c.getUUID(), 0));

@@ -78,6 +78,7 @@ import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.Item;
@@ -1675,11 +1676,11 @@ public final class PenglaiGameTests {
     // =========================================================================
     // T9D: 九霄引雷诀与星河倾泻 80% 智能追敌与单目标命中上限
     // =========================================================================
-    @GameTest(template = "empty_test", batch = "t9d_targeting_domain", timeoutTicks = 150)
+    @GameTest(template = "empty_test", batch = "t9d_targeting_domain", timeoutTicks = 180)
     public static void t9dJiuxiaoAndXingheSmartDomainStrike(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         Vec3 jiuxiaoBase = helper.absoluteVec(new Vec3(7.5, 2.0, 7.5));
-        Vec3 xingheBase = helper.absoluteVec(new Vec3(52.5, 2.0, 7.5));
+        Vec3 xingheBase = helper.absoluteVec(new Vec3(38.5, 2.0, 7.5));
         int xcx = ((int) Math.floor(xingheBase.x)) >> 4;
         int xcz = ((int) Math.floor(xingheBase.z)) >> 4;
         for (int dx = -1; dx <= 1; dx++) {
@@ -1688,10 +1689,10 @@ public final class PenglaiGameTests {
             }
         }
         layFlatFloor(helper, 0, 14, 0, 14, 1);
-        layFlatFloor(helper, 45, 59, 0, 14, 1);
+        layFlatFloor(helper, 31, 45, 0, 14, 1);
 
-        // 等待远端 45m 隔离点区块完成 ENTITY_TICKING 提升，避免随机 chunk 边界漏tick
-        helper.runAfterDelay(2, () -> {
+        // 等待远端隔离点区块完成实体段加载，消除任意测试坐标下的异步区块加载竞态
+        runWhenChunkEntitiesLoaded(helper, level, xcx, xcz, 25, () -> {
             ServerPlayer player = createSurvivalPlayer(level, "t9d_caster", jiuxiaoBase.add(0.0, 0.0, -5.0));
             Zombie jDummy = spawnTargetDummy(level, jiuxiaoBase, 400.0, true);
             Zombie xDummy = spawnTargetDummy(level, xingheBase, 400.0, true);
@@ -1779,6 +1780,16 @@ public final class PenglaiGameTests {
         });
     }
 
+    private static void runWhenChunkEntitiesLoaded(GameTestHelper helper, ServerLevel level,
+                                                   int cx, int cz, int retriesLeft, Runnable action) {
+        long chunkKey = net.minecraft.world.level.ChunkPos.asLong(cx, cz);
+        if (level.areEntitiesLoaded(chunkKey) || retriesLeft <= 0) {
+            action.run();
+            return;
+        }
+        helper.runAfterDelay(2, () -> runWhenChunkEntitiesLoaded(helper, level, cx, cz, retriesLeft - 1, action));
+    }
+
     // =========================================================================
     // T9E: 非蓬莱移动状态下槽位冷却与武器神通冷却逐 tick 递减并正常归零
     // =========================================================================
@@ -1843,6 +1854,221 @@ public final class PenglaiGameTests {
         } finally {
             if (!scheduled) {
                 dummy.discard();
+                removeTestPlayer(player);
+            }
+        }
+    }
+
+    // =========================================================================
+    // T9F: 多段锁敌术法（剑海悬天 / 万刃归宗）击杀首个目标后无缝切锁下一敌人
+    // =========================================================================
+    @GameTest(template = "empty_test", batch = "t9f_retarg_multi", timeoutTicks = 120)
+    public static void t9fMultiHitReacquiresNextEnemyOnDeath(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        layFlatFloor(helper, 0, 14, 0, 14, 1);
+        Vec3 playerPos = helper.absoluteVec(new Vec3(7.5, 2.0, 2.5));
+        ServerPlayer player = createSurvivalPlayer(level, "t9f_caster", playerPos);
+        Zombie a1 = spawnTargetDummy(level, helper.absoluteVec(new Vec3(7.5, 2.0, 8.5)), 1.0, true);
+        Zombie b1 = spawnTargetDummy(level, helper.absoluteVec(new Vec3(12.5, 2.0, 10.5)), 400.0, true);
+        final Zombie[] lateDummies = new Zombie[2];
+        boolean scheduled = false;
+        try {
+            CultivationService.setStage(player, CultivationStage.XIANTAI_3.index());
+            CultivationData data = PenglaiAttachments.get(player);
+            ResourceLocation jianhai = Penglai.id("jianhai_xuantian");
+            CultivationService.addLearnedArt(player, jianhai);
+            data.setEquippedArt(0, jianhai);
+            data.setSlotCooldown(0, 0, 0);
+
+            ItemStack sword = new ItemStack(PenglaiEquipmentItems.ZHENLONG_YUANGU_SWORD.get());
+            sword.set(PenglaiArtDataComponents.WEAPON_ART.get(), new WeaponArtComponent(Penglai.id("wanren_guizong"), 0));
+            player.setItemSlot(EquipmentSlot.MAINHAND, sword);
+
+            face(player, 0.0F, 0.0F);
+            ArtExecutionHandler.castSlot(player, 0);
+
+            scheduled = true;
+            helper.runAfterDelay(20, () -> {
+                helper.assertTrue(!a1.isAlive() || a1.isDeadOrDying(), "jianhai_xuantian must kill 1-HP zombie A1");
+                helper.assertTrue(b1.getHealth() < b1.getMaxHealth(),
+                        "jianhai_xuantian must reacquire and damage zombie B1 after A1 dies");
+            });
+
+            helper.runAfterDelay(60, () -> {
+                b1.discard();
+                level.getEntitiesOfClass(ArtEffectEntity.class, new AABB(playerPos, playerPos).inflate(24.0))
+                        .forEach(ArtEffectEntity::discard);
+                lateDummies[0] = spawnTargetDummy(level, helper.absoluteVec(new Vec3(7.5, 2.0, 8.5)), 1.0, true);
+                lateDummies[1] = spawnTargetDummy(level, helper.absoluteVec(new Vec3(2.5, 2.0, 10.5)), 400.0, true);
+                face(player, 0.0F, 0.0F);
+                PenglaiArtEntities.getState(player).setWeaponArtCooldownTicks(0);
+                helper.assertTrue(ArtExecutionHandler.castWeaponArt(player, sword), "wanren_guizong cast must succeed");
+            });
+
+            helper.runAfterDelay(82, () -> {
+                try {
+                    Zombie a2 = lateDummies[0];
+                    Zombie b2 = lateDummies[1];
+                    helper.assertTrue(a2 != null && (!a2.isAlive() || a2.isDeadOrDying()),
+                            "wanren_guizong must kill 1-HP zombie A2");
+                    helper.assertTrue(b2 != null && b2.getHealth() < b2.getMaxHealth(),
+                            "wanren_guizong must reacquire and damage out-of-AoE zombie B2 after A2 dies");
+                    helper.succeed();
+                } finally {
+                    a1.discard();
+                    b1.discard();
+                    if (lateDummies[0] != null) lateDummies[0].discard();
+                    if (lateDummies[1] != null) lateDummies[1].discard();
+                    removeTestPlayer(player);
+                }
+            });
+        } finally {
+            if (!scheduled) {
+                a1.discard();
+                b1.discard();
+                removeTestPlayer(player);
+            }
+        }
+    }
+
+    // =========================================================================
+    // T9G: 穿透追踪弹道（青风刃）与领域落雷（五雷正法）杀首个目标后立刻切锁下一敌人
+    // =========================================================================
+    @GameTest(template = "empty_test", batch = "t9g_retarg_homing", timeoutTicks = 120)
+    public static void t9gHomingAndDomainSwitchAfterFirstDies(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        layFlatFloor(helper, 0, 14, 0, 14, 1);
+        Vec3 playerPos = helper.absoluteVec(new Vec3(7.5, 2.0, 1.5));
+        ServerPlayer player = createSurvivalPlayer(level, "t9g_caster", playerPos);
+        Zombie a1 = spawnTargetDummy(level, helper.absoluteVec(new Vec3(7.5, 2.0, 5.5)), 1.0, true);
+        Zombie b1 = spawnTargetDummy(level, helper.absoluteVec(new Vec3(10.7, 2.0, 10.0)), 400.0, true);
+        final Zombie[] lateDummies = new Zombie[2];
+        boolean scheduled = false;
+        try {
+            CultivationService.setStage(player, CultivationStage.XIANTAI_3.index());
+            CultivationData data = PenglaiAttachments.get(player);
+            ResourceLocation wulei = Penglai.id("wulei_zhengfa");
+            CultivationService.addLearnedArt(player, PenglaiArtRegistry.QINGFENG_REN);
+            CultivationService.addLearnedArt(player, wulei);
+            data.setEquippedArt(0, PenglaiArtRegistry.QINGFENG_REN);
+            data.setEquippedArt(1, wulei);
+            data.setSlotCooldown(0, 0, 0);
+            data.setSlotCooldown(1, 0, 0);
+
+            face(player, 0.0F, 0.0F);
+            ArtExecutionHandler.castSlot(player, 0);
+
+            scheduled = true;
+            helper.runAfterDelay(15, () -> {
+                helper.assertTrue(!a1.isAlive() || a1.isDeadOrDying(), "qingfeng_ren must pierce and kill zombie A1");
+                helper.assertTrue(b1.getHealth() < b1.getMaxHealth(),
+                        "qingfeng_ren must re-steer 35 deg after killing A1 and hit zombie B1");
+
+                a1.discard();
+                b1.discard();
+                level.getEntitiesOfClass(ArtEffectEntity.class, new AABB(playerPos, playerPos).inflate(24.0))
+                        .forEach(ArtEffectEntity::discard);
+
+                lateDummies[0] = spawnTargetDummy(level, helper.absoluteVec(new Vec3(7.5, 2.0, 7.5)), 1.0, true);
+                lateDummies[1] = spawnTargetDummy(level, helper.absoluteVec(new Vec3(11.5, 2.0, 10.5)), 400.0, true);
+                face(player, 0.0F, 0.0F);
+                ArtExecutionHandler.castSlot(player, 1);
+            });
+
+            // 第 1 波在 cast+4t(t=19) 劈死 A2，第 2 波在 cast+12t(t=27) 必须 100% 切锁劈中 B2
+            helper.runAfterDelay(30, () -> {
+                try {
+                    Zombie a2 = lateDummies[0];
+                    Zombie b2 = lateDummies[1];
+                    helper.assertTrue(a2 != null && (!a2.isAlive() || a2.isDeadOrDying()),
+                            "wulei_zhengfa wave 1 must kill 1-HP zombie A2");
+                    helper.assertTrue(b2 != null && b2.getHealth() < b2.getMaxHealth(),
+                            "wulei_zhengfa wave 2 must 100% strike living zombie B2 after A2 dies");
+                    helper.succeed();
+                } finally {
+                    a1.discard();
+                    b1.discard();
+                    if (lateDummies[0] != null) lateDummies[0].discard();
+                    if (lateDummies[1] != null) lateDummies[1].discard();
+                    removeTestPlayer(player);
+                }
+            });
+        } finally {
+            if (!scheduled) {
+                a1.discard();
+                b1.discard();
+                removeTestPlayer(player);
+            }
+        }
+    }
+
+    // =========================================================================
+    // T9H: 死亡倒地态跳过与 Stage 3 宽域切锁和平保护（不误锁羊与和平态神柳）
+    // =========================================================================
+    @GameTest(template = "empty_test", batch = "t9h_retarg_safety", timeoutTicks = 80)
+    public static void t9hFallbackSkipsDyingAndProtectsCalm(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        layFlatFloor(helper, 0, 14, 0, 14, 1);
+        Vec3 playerPos = helper.absoluteVec(new Vec3(7.5, 2.0, 2.5));
+        ServerPlayer player = createSurvivalPlayer(level, "t9h_caster", playerPos);
+        Zombie dyingA = spawnTargetDummy(level, helper.absoluteVec(new Vec3(7.5, 2.0, 7.5)), 1.0, true);
+        Zombie aliveB = spawnTargetDummy(level, helper.absoluteVec(new Vec3(12.5, 2.0, 7.5)), 400.0, true);
+        Sheep sheep = net.minecraft.world.entity.EntityType.SHEEP.create(level);
+        ShenliuBossEntity willow = PenglaiEntities.SHENLIU_SHENGYAO.get().create(level);
+        boolean scheduled = false;
+        try {
+            helper.assertTrue(sheep != null && willow != null, "Failed to create sheep or willow");
+            sheep.setPos(helper.absoluteVec(new Vec3(9.8, 2.0, 5.2)));
+            sheep.setNoAi(true);
+            level.addFreshEntity(sheep);
+
+            willow.setPos(helper.absoluteVec(new Vec3(3.5, 2.0, 5.0)));
+            willow.setNoAi(true);
+            level.addFreshEntity(willow);
+
+            // 让僵尸 A 进入 20t 死亡倒地动画但仍未被 removed 的状态
+            dyingA.hurt(level.damageSources().genericKill(), 100.0F);
+            helper.assertTrue(dyingA.isDeadOrDying() && !dyingA.isRemoved(),
+                    "Zombie A must be deadOrDying while still present in level");
+
+            CultivationService.setStage(player, CultivationStage.XIANTAI_3.index());
+            face(player, 0.0F, 0.0F);
+
+            LivingEntity resolved = ArtTargetResolver.resolveTargetEntity(player, 32.0, 16.0);
+            helper.assertTrue(resolved == aliveB,
+                    "Expected Stage 3 fallback to skip dying A, sheep, and calm Shenliu to pick zombie B, got="
+                            + (resolved == null ? "null" : resolved.getType()));
+
+            CultivationData data = PenglaiAttachments.get(player);
+            CultivationService.addLearnedArt(player, PenglaiArtRegistry.DUANYIN_ZHANGUO);
+            data.setEquippedArt(0, PenglaiArtRegistry.DUANYIN_ZHANGUO);
+            data.setSlotCooldown(0, 0, 0);
+            ArtExecutionHandler.castSlot(player, 0);
+
+            scheduled = true;
+            helper.runAfterDelay(15, () -> {
+                try {
+                    helper.assertTrue(aliveB.getHealth() < aliveB.getMaxHealth(),
+                            "duanyin_zhanguo must hit Stage-3 locked zombie B");
+                    helper.assertTrue(sheep.getHealth() >= sheep.getMaxHealth() - 0.01F,
+                            "Passive sheep must suffer zero damage");
+                    helper.assertTrue(!willow.isEnraged() && willow.getHealth() >= willow.getMaxHealth() - 0.01F,
+                            "Calm Shenliu must remain unharmed and unenraged");
+                    helper.succeed();
+                } finally {
+                    dyingA.discard();
+                    aliveB.discard();
+                    sheep.discard();
+                    willow.discard();
+                    removeTestPlayer(player);
+                }
+            });
+        } finally {
+            if (!scheduled) {
+                dyingA.discard();
+                aliveB.discard();
+                if (sheep != null) sheep.discard();
+                if (willow != null) willow.discard();
                 removeTestPlayer(player);
             }
         }

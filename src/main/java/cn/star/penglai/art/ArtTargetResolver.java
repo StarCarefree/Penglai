@@ -5,6 +5,7 @@ import cn.star.penglai.entity.saint.ShenliuBossEntity;
 import cn.star.penglai.entity.saint.WillowHeartEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
@@ -24,6 +25,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Predicate;
 
 public final class ArtTargetResolver {
@@ -110,7 +112,7 @@ public final class ArtTargetResolver {
     }
 
     public static boolean isValidBaseTarget(LivingEntity caster, LivingEntity candidate) {
-        if (candidate == null || candidate == caster || !candidate.isAlive() || candidate.isRemoved()) {
+        if (candidate == null || candidate == caster || !candidate.isAlive() || candidate.isDeadOrDying() || candidate.isRemoved()) {
             return false;
         }
         if (candidate.isSpectator()) {
@@ -158,6 +160,13 @@ public final class ArtTargetResolver {
     @Nullable
     public static ResolvedTarget resolveTargetDetailed(LivingEntity caster, double range, double coneHalfAngleDeg,
                                                        @Nullable Predicate<LivingEntity> extraFilter) {
+        return resolveTargetDetailed(caster, range, coneHalfAngleDeg, extraFilter, coneHalfAngleDeg > 10.0);
+    }
+
+    @Nullable
+    public static ResolvedTarget resolveTargetDetailed(LivingEntity caster, double range, double coneHalfAngleDeg,
+                                                       @Nullable Predicate<LivingEntity> extraFilter,
+                                                       boolean allowRangeFallback) {
         if (caster == null || range <= 0.0) {
             return null;
         }
@@ -275,7 +284,60 @@ public final class ArtTargetResolver {
                 bestConeAngle = angleDeg;
             }
         }
-        return bestCone != null ? new ResolvedTarget(bestCone, false, bestConeDist, bestConeAngle) : null;
+        if (bestCone != null) {
+            return new ResolvedTarget(bestCone, false, bestConeDist, bestConeAngle);
+        }
+
+        // Stage 3: 宽域切锁兜底（首个目标死亡后无缝接管射程内前方扇面或近身敌对）
+        if (!allowRangeFallback) {
+            return null;
+        }
+        double vertHalf = Math.min(range, 10.0);
+        AABB fallbackSearch = new AABB(
+                caster.getX() - range, caster.getY() - vertHalf, caster.getZ() - range,
+                caster.getX() + range, caster.getY() + vertHalf, caster.getZ() + range);
+        List<LivingEntity> fallbackCandidates = level.getEntitiesOfClass(LivingEntity.class, fallbackSearch,
+                e -> isValidBaseTarget(caster, e) && (extraFilter == null ? isSoftLockable(classifyTarget(caster, e)) : extraFilter.test(e)));
+
+        LivingEntity bestFallback = null;
+        double bestFallbackScore = Double.MAX_VALUE;
+        double bestFallbackDist = 0.0;
+        double bestFallbackAngle = 0.0;
+        double closeRadius = Math.min(range, 8.5);
+
+        for (LivingEntity e : fallbackCandidates) {
+            Vec3 center = getTargetCenter(e);
+            Vec3 to = center.subtract(eye);
+            double dist = to.length();
+            if (dist < 1.0E-4 || dist > range) {
+                continue;
+            }
+            double dot = Mth.clamp(look.dot(to.scale(1.0 / dist)), -1.0, 1.0);
+            double angleDeg = Math.toDegrees(Math.acos(dot));
+            boolean frontSector = angleDeg <= 75.0 && (dist <= CLOSE_RANGE_EXEMPT_DIST || hasLineOfSight(level, caster, eye, e));
+            boolean closeRing = dist <= closeRadius && (dist <= 5.5 || hasLineOfSight(level, caster, eye, e));
+            if (!frontSector && !closeRing) {
+                continue;
+            }
+            TargetCategory category = classifyTarget(caster, e);
+            double rawScore = (angleDeg / 180.0) * 0.45 + (dist / range) * 0.55;
+            double catWeight = switch (category) {
+                case MECHANIC_CORE -> 0.78;
+                case BOSS_HOSTILE -> 0.88;
+                default -> 1.00;
+            };
+            if (dist <= 5.0) {
+                catWeight *= 0.88;
+            }
+            double finalScore = rawScore * catWeight;
+            if (finalScore < bestFallbackScore) {
+                bestFallbackScore = finalScore;
+                bestFallback = e;
+                bestFallbackDist = dist;
+                bestFallbackAngle = angleDeg;
+            }
+        }
+        return bestFallback != null ? new ResolvedTarget(bestFallback, false, bestFallbackDist, bestFallbackAngle) : null;
     }
 
     public static boolean hasLineOfSight(Level level, LivingEntity caster, Vec3 eye, LivingEntity target) {
@@ -454,7 +516,14 @@ public final class ArtTargetResolver {
 
     public static AimSolution resolveAimDirection(LivingEntity caster, Vec3 origin, double range,
                                                   double coneHalfAngleDeg, boolean horizontalOnly) {
-        LivingEntity target = resolveTargetEntity(caster, range, coneHalfAngleDeg);
+        return resolveAimDirection(caster, origin, range, coneHalfAngleDeg, horizontalOnly, coneHalfAngleDeg > 10.0);
+    }
+
+    public static AimSolution resolveAimDirection(LivingEntity caster, Vec3 origin, double range,
+                                                  double coneHalfAngleDeg, boolean horizontalOnly,
+                                                  boolean allowRangeFallback) {
+        ResolvedTarget resolved = resolveTargetDetailed(caster, range, coneHalfAngleDeg, null, allowRangeFallback);
+        LivingEntity target = resolved != null ? resolved.entity() : null;
         if (target != null) {
             Vec3 aimPoint = getTargetCenter(target);
             Vec3 delta = aimPoint.subtract(origin);
@@ -474,6 +543,57 @@ public final class ArtTargetResolver {
         Vec3 dir = horizontalOnly ? flattenLook(look) : look.normalize();
         Vec3 aimPoint = origin.add(dir.scale(Math.min(range, 12.0)));
         return new AimSolution(dir, null, aimPoint, caster.getYRot(), horizontalOnly ? 0.0F : caster.getXRot());
+    }
+
+    @Nullable
+    public static LivingEntity reacquireTarget(
+            LivingEntity owner,
+            @Nullable UUID currentTargetId,
+            Vec3 anchorPos,
+            double localRadius,
+            double casterMaxRange,
+            double coneHalfAngleDeg
+    ) {
+        double maxCasterDistSq = (casterMaxRange + 6.0) * (casterMaxRange + 6.0);
+        if (currentTargetId != null && owner.level() instanceof ServerLevel sl) {
+            if (sl.getEntity(currentTargetId) instanceof LivingEntity le
+                    && isValidBaseTarget(owner, le)
+                    && le.level() == owner.level()
+                    && le.distanceToSqr(owner) <= maxCasterDistSq) {
+                return le;
+            }
+        }
+        if (localRadius > 0.0) {
+            Level level = owner.level();
+            AABB box = new AABB(anchorPos.x - localRadius, anchorPos.y - 6.5, anchorPos.z - localRadius,
+                    anchorPos.x + localRadius, anchorPos.y + 6.5, anchorPos.z + localRadius);
+            double localSq = localRadius * localRadius;
+            LivingEntity best = null;
+            double bestMetric = Double.MAX_VALUE;
+            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, box,
+                    ent -> isSoftLockable(classifyTarget(owner, ent))
+                            && ent.distanceToSqr(owner) <= maxCasterDistSq)) {
+                double dx = e.getX() - anchorPos.x;
+                double dz = e.getZ() - anchorPos.z;
+                double dSq = dx * dx + dz * dz;
+                if (dSq > localSq) {
+                    continue;
+                }
+                double metric = dSq * (e instanceof RefiningCoreOrbEntity || e instanceof WillowHeartEntity ? 0.6 : 1.0);
+                if (metric < bestMetric) {
+                    bestMetric = metric;
+                    best = e;
+                }
+            }
+            if (best != null) {
+                return best;
+            }
+        }
+        LivingEntity locked = resolveTargetEntity(owner, casterMaxRange, coneHalfAngleDeg);
+        if (locked != null && isSoftLockable(classifyTarget(owner, locked))) {
+            return locked;
+        }
+        return findClosestHostile(owner, owner.position(), Math.min(casterMaxRange, 14.0), 6.0);
     }
 
     public static Vec3 resolveHorizontalAim(LivingEntity caster, double range, double coneHalfAngleDeg) {

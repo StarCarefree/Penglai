@@ -650,17 +650,42 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
                 }
             }
             case "dingxian_seal" -> {
-                if (targetEntityUuid != null) {
-                    Entity target = level.getEntity(targetEntityUuid);
-                    if (target != null && target.isAlive()) {
-                        setPos(target.getX(), target.getY() + target.getBbHeight() * 0.5, target.getZ());
+                LivingEntity tracked = null;
+                if (targetEntityUuid != null && level.getEntity(targetEntityUuid) instanceof LivingEntity le
+                        && ArtTargetResolver.isValidBaseTarget(owner, le)) {
+                    tracked = le;
+                }
+                if (tracked == null) {
+                    long now = level.getGameTime();
+                    double bestSq = 36.0;
+                    for (LivingEntity cand : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(6.0),
+                            e -> ArtTargetResolver.isSoftLockable(ArtTargetResolver.classifyTarget(owner, e))
+                                    && e.getPersistentData().getLong(ArtDamageHelper.TAG_FREEZE_UNTIL) > now)) {
+                        double dSq = cand.distanceToSqr(this);
+                        if (dSq < bestSq) {
+                            bestSq = dSq;
+                            tracked = cand;
+                        }
                     }
+                    targetEntityUuid = tracked != null ? tracked.getUUID() : null;
+                }
+                if (tracked != null) {
+                    setPos(tracked.getX(), tracked.getY() + tracked.getBbHeight() * 0.5, tracked.getZ());
+                } else {
+                    discard();
                 }
             }
             case "duanyin_line" -> {
-                if (this.tickCount == 12 && targetEntityUuid != null) {
-                    Entity target = level.getEntity(targetEntityUuid);
-                    if (target instanceof LivingEntity living && living.isAlive()) {
+                if (this.tickCount == 12) {
+                    LivingEntity living = targetEntityUuid != null && level.getEntity(targetEntityUuid) instanceof LivingEntity le
+                            && ArtTargetResolver.isValidBaseTarget(owner, le) ? le : null;
+                    if (living == null) {
+                        living = ArtTargetResolver.reacquireTarget(owner, null, getTargetPos(), 10.0, 32.0, 22.0);
+                        if (living != null) {
+                            targetEntityUuid = living.getUUID();
+                        }
+                    }
+                    if (living != null) {
                         Vec3 hitCenter = ArtTargetResolver.getTargetCenter(living);
                         setTargetPos(hitCenter);
                         float lostBonus = Math.min(ArtDamageHelper.isBossLike(living) ? 120.0F : 160.0F,
@@ -733,23 +758,36 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
         if (homingMaxTurnDeg <= 0.0F || velocityVec.lengthSqr() < 1.0E-6) {
             return;
         }
+        double speed = velocityVec.length();
+        Vec3 curDir = velocityVec.scale(1.0 / speed);
         LivingEntity target = null;
         if (targetEntityUuid != null) {
             Entity ent = level.getEntity(targetEntityUuid);
-            if (ent instanceof LivingEntity living && living.isAlive()
-                    && !ArtDamageHelper.isFriendlyTarget(owner, living)
+            if (ent instanceof LivingEntity living
+                    && ArtTargetResolver.isValidBaseTarget(owner, living)
+                    && !hitEntities.contains(targetEntityUuid)
                     && living.distanceToSqr(this) <= 34.0 * 34.0) {
-                target = living;
+                Vec3 toCur = ArtTargetResolver.getTargetCenter(living).subtract(position());
+                if (homingHorizontalOnly) {
+                    toCur = new Vec3(toCur.x, 0.0, toCur.z);
+                }
+                // 超过 55° 视为已擦肩飞过，清空当前目标以便立刻重寻前方其他敌对
+                if (toCur.lengthSqr() >= 1.0E-4 && curDir.dot(toCur.normalize()) >= 0.5735764) {
+                    target = living;
+                } else {
+                    targetEntityUuid = null;
+                }
             } else {
                 targetEntityUuid = null;
             }
         }
-        if (target == null && homingAcquireRange > 0.0F && this.tickCount % 2 == 0) {
-            double speed = velocityVec.length();
-            Vec3 curDir = velocityVec.scale(1.0 / speed);
-            AABB search = getBoundingBox().inflate(homingAcquireRange);
-            double minDot = Math.cos(Math.toRadians(18.0));
-            double bestDistSq = homingAcquireRange * homingAcquireRange;
+        if (target == null && homingAcquireRange > 0.0F) {
+            double acquireR = Math.max(homingAcquireRange, 12.0);
+            AABB search = getBoundingBox().inflate(acquireR);
+            double maxAngleRad = Math.toRadians(55.0);
+            double minDot = Math.cos(maxAngleRad);
+            double bestDistSq = acquireR * acquireR;
+            double bestScore = Double.MAX_VALUE;
             for (LivingEntity cand : level.getEntitiesOfClass(LivingEntity.class, search,
                     e -> !hitEntities.contains(e.getUUID())
                             && ArtTargetResolver.isSoftLockable(ArtTargetResolver.classifyTarget(owner, e)))) {
@@ -762,8 +800,15 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
                     continue;
                 }
                 double d = Math.sqrt(dSq);
-                if (curDir.dot(to.scale(1.0 / d)) >= minDot) {
-                    bestDistSq = dSq;
+                double dotCand = curDir.dot(to.scale(1.0 / d));
+                if (dotCand < minDot) {
+                    continue;
+                }
+                double angleNorm = Math.acos(Mth.clamp(dotCand, -1.0, 1.0)) / maxAngleRad;
+                double distNorm = d / acquireR;
+                double score = angleNorm * 0.45 + distNorm * 0.55;
+                if (score < bestScore) {
+                    bestScore = score;
                     target = cand;
                     targetEntityUuid = cand.getUUID();
                 }
@@ -772,8 +817,6 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
         if (target == null) {
             return;
         }
-        double speed = velocityVec.length();
-        Vec3 curDir = velocityVec.scale(1.0 / speed);
         Vec3 toTarget = ArtTargetResolver.getTargetCenter(target).subtract(position());
         if (homingHorizontalOnly) {
             toTarget = new Vec3(toTarget.x, 0.0, toTarget.z);
@@ -783,8 +826,8 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
         }
         Vec3 desiredDir = toTarget.normalize();
         double dot = Mth.clamp(curDir.dot(desiredDir), -1.0, 1.0);
-        // 超过 55° 视为已擦肩飞过，停止追踪防止原地绕圈
         if (dot < 0.5735764) {
+            targetEntityUuid = null;
             return;
         }
         double angleRad = Math.acos(dot);
@@ -963,7 +1006,7 @@ public final class ArtEffectEntity extends Entity implements GeoEntity {
                             && perTargetHits.getOrDefault(e.getUUID(), 0) < perTargetCap;
                 });
 
-        if (!candidates.isEmpty() && (waveIndex == 1 || level.random.nextFloat() < 0.80F)) {
+        if (!candidates.isEmpty()) {
             int minHits = Integer.MAX_VALUE;
             for (LivingEntity c : candidates) {
                 minHits = Math.min(minHits, perTargetHits.getOrDefault(c.getUUID(), 0));
